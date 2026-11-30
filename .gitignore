@@ -12,3 +12,6 @@ artifacts/
 *.key
 .DS_Store
 .omc/
+
+# yomiyasu skill が作業フォルダに書く下書きの写し
+.yomiyasu/
