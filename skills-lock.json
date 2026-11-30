@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "skills": {
+    "no-ai-slop-ja": {
+      "source": "53able/no-ai-slop-ja",
+      "commit": "1773df932be3a13d576bfe15cc116720e6788323",
+      "sourceType": "github",
+      "skillPath": "skills/no-ai-slop-ja/SKILL.md",
+      "computedHash": "c4e6ab6a9885337c86342ad6e92c8733dad81def12abc2e46e7c76ad9efd1958",
+      "installMode": "copy"
+    },
+    "yomiyasu": {
+      "source": "nanaism/yomiyasu",
+      "commit": "3979c750b5e1fe9892bd47bb354f0fb51d534ff2",
+      "sourceType": "github",
+      "skillPath": "skills/yomiyasu/SKILL.md",
+      "computedHash": "cbce4c2feb9fe12deea34ed6b9c65c04fc218bff71f4e35b1b6a62a2e80aca1e",
+      "installMode": "copy"
+    }
+  }
+}
