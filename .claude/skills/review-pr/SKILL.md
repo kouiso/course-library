@@ -87,7 +87,7 @@ Origin: 2026-08-10 — example-org/example-web#3193 で `MODE: PENDING` と宣�
 - Codex へ渡す時は、このモード判定の節を prompt に**そのまま貼る**（レビューは Devin へ渡さん、kouiso 2026-11-10）。
   Codex は `.claude/skills/` を自動で読まんので、貼らんと READ-ONLY が効かん。
   貼る範囲は「## モード判定」から「### 配布」の直前まで。
-- 公開リポジトリでは Devin Review（devin-ai-integration の bot。PR 作成時に自動で走る。走らん時は PR に「/devin review」とコメントして起動する）を全 PR に使う。指摘はマージ前に直すか、返信で答える。レビュー担当は Devin Review の指摘を入力として読み、自分の判断は自分で書く（kouiso 2026-11-30「公開リポジトリはDevinReviewをガンガン使ってください」）。
+- このリポジトリ（公開）では、全 PR に Devin Review（devin-ai-integration の bot）を使う。Devin Review は PR を作った時に自動で走る。走っていなければ、PR の作者かレビュー担当のうち投稿できる人が PR に「/devin review」とコメントして起動する（READ-ONLY のエージェントは投稿できないので、作者かオーナーに頼む）。今の head の指摘は、マージ前に全て直すか、返信して resolve する。CodeRabbit の指摘も同じ（CodeRabbit はこちらから起動しない）。レビュー担当は Devin Review の指摘を入力として読み、自分の判断は自分で書く（kouiso 2026-11-30「公開リポジトリはDevinReviewをガンガン使ってください」）。
 
 Origin: 2026-07-30 kouiso 「review-pr なら投稿しない。pending という引数がつくと draft 投稿する
 ための今回のフローが走るというのは維持して欲しいです（codex でも cc どのアカウントでも
@@ -1074,7 +1074,7 @@ Gate requirements:
 
 #### 2d — Codex adversarial cross-review (Claude subagent fallback) (mandatory — ALL scales, including Trivial)
 
-公開リポジトリでも、この 2d は必須のまま省かない。Devin Review の指摘は、2d の候補を突き合わせる入力に足す（置き換えない。kouiso 2026-11-30「公開リポジトリはDevinReviewをガンガン使ってください」）。
+公開リポジトリでも、この 2d は必須のまま省かない。2d を走らせるのは Codex か Claude で、Devin Review は入力を出すだけ。Devin Review の指摘は、2d の候補を突き合わせる入力に足す（置き換えない。kouiso 2026-11-30「公開リポジトリはDevinReviewをガンガン使ってください」）。
 
 After the unified Coverage Matrix exists (2c for Small/Medium/Large; the parent's directly-produced matrix for Trivial), cross-examine the candidate findings with Codex (a second, independent engine) BEFORE Phase 3 triage; if Codex is unavailable, a fresh read-only Claude subagent that has not seen this review runs the same rounds. Purpose: (1) refute Claude-side false positives, (2) surface misses that Claude's systematic blind spots hide. Never Devin or Grok (kouiso 2026-11-10: 「devinは点検であんまりやくにたたないから君たちのチームで動いたほうがいいよ」「1でありつつclaudeかcodex」). This is the review-workflow application of `~/.claude/rules/external-delegation.md`; Codex counts toward the one-session-per-project cap.
 
@@ -1083,7 +1083,7 @@ Procedure:
 1. **Availability probe**: `codex --version` bounded to ~10s, and confirm no other Codex session is running for this project. Binary absent / non-zero / cap reached → Fallback.
 2. **Isolated checkout, not the live worktree**: `git fetch origin refs/pull/<N>/head:refs/pr/<N>` then `git worktree add --detach .claude/worktrees/pr-<N> refs/pr/<N>`. The run gets its own disposable tree, so uncommitted work in the real worktree is untouchable. Remove the worktree when the lane closes.
    **Never place a worktree under the session scratchpad or anywhere else in `/tmp`.** That directory is wiped independently of git, so a session that dies before its cleanup step leaves a dangling worktree ref pointing at a path that no longer exists. Those orphans accumulate silently in the repo's worktree list. A durable path under `.claude/worktrees/` keeps the ref valid, so an abandoned worktree stays a normal removable worktree instead of becoming corruption to triage by hand.
-3. **Payload via a prompt file, not inline args**: write the review prompt to a file (candidate findings with finding-id / file / line / category / 1-line why, plus the linked Issue gist and author self-comments). The diff is not pasted — the prompt tells the reviewer to run `git diff origin/<base>...HEAD` in its own checkout.
+3. **Payload via a prompt file, not inline args**: write the review prompt to a file (candidate findings with finding-id / file / line / category / 1-line why, plus the linked Issue gist and author self-comments). 公開リポジトリでは、2d を始める時点の head の Devin Review の指摘を集め、候補と同じ形でプロンプトに入れる。後から来た指摘は Phase 3 の前に普通の候補として足す。 The diff is not pasted — the prompt tells the reviewer to run `git diff origin/<base>...HEAD` in its own checkout.
 4. **Round R1**: run it non-interactively from inside the disposable worktree:
    ```
    GH_CONFIG_DIR=<empty dir> GH_TOKEN= GITHUB_TOKEN= \
