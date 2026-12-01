@@ -1074,7 +1074,7 @@ Gate requirements:
 
 #### 2d — Codex adversarial cross-review (Claude subagent fallback) (mandatory — ALL scales, including Trivial)
 
-公開リポジトリでは、この 2d は任意。代わりに Devin Review の指摘を相互確認の入力に使う（kouiso 2026-11-30「公開リポジトリはDevinReviewをガンガン使ってください」）。
+公開リポジトリでも、この 2d は必須のまま省かない。Devin Review の指摘は、2d の候補を突き合わせる入力に足す（置き換えない。kouiso 2026-11-30「公開リポジトリはDevinReviewをガンガン使ってください」）。
 
 After the unified Coverage Matrix exists (2c for Small/Medium/Large; the parent's directly-produced matrix for Trivial), cross-examine the candidate findings with Codex (a second, independent engine) BEFORE Phase 3 triage; if Codex is unavailable, a fresh read-only Claude subagent that has not seen this review runs the same rounds. Purpose: (1) refute Claude-side false positives, (2) surface misses that Claude's systematic blind spots hide. Never Devin or Grok (kouiso 2026-11-10: 「devinは点検であんまりやくにたたないから君たちのチームで動いたほうがいいよ」「1でありつつclaudeかcodex」). This is the review-workflow application of `~/.claude/rules/external-delegation.md`; Codex counts toward the one-session-per-project cap.
 
