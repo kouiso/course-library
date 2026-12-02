@@ -48,7 +48,7 @@ export const taskAppPolicy = {
 export const taskAppRelease = {
   schemaVersion: 1,
   version: '1.2.10',
-  date: '2026-11-28',
+  date: '2026-12-02',
   synthetic: false,
   prefix: 'releases/task-app/1.2.10/',
   verification: {
