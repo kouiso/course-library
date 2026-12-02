@@ -305,3 +305,34 @@ test('promote-product run() reminds to upload the textbook ZIP to the new releas
   assert.equal(writes.length, 0);
   assert.ok(lines.includes('Upload releases/redmine-clone/9.9.9/redmine-clone-textbook.zip too if the textbook is distributed; without it the product page hides the textbook for this version.'), lines.join('\n'));
 });
+
+test('promote-product run() treats the current version without --date as already applied', async () => {
+  const { run } = await import('../scripts/automation/promote-product.mjs');
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile('src/manifest.ts', 'utf8');
+  const block = source.match(/export const redmineCloneRelease = \{[\s\S]*?\} as const;/);
+  assert.ok(block);
+  const version = block[0].match(/version: '([^']+)'/)[1];
+  const lines = [];
+  const writes = [];
+  const result = await run(['--collection', 'redmine-clone', '--version', version], { write: async (...args) => writes.push(args), log: line => lines.push(line) });
+  assert.equal(result.changed, false);
+  assert.equal(writes.length, 0);
+  assert.ok(lines.includes(`"redmine-clone" already points at ${version}. Nothing to do.`), lines.join('\n'));
+});
+
+test('promote-product run() keeps an explicit date change for the current version deliberate', async () => {
+  const { run } = await import('../scripts/automation/promote-product.mjs');
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile('src/manifest.ts', 'utf8');
+  const block = source.match(/export const redmineCloneRelease = \{[\s\S]*?\} as const;/);
+  assert.ok(block);
+  const version = block[0].match(/version: '([^']+)'/)[1];
+  const currentDate = block[0].match(/date: '([^']+)'/)[1];
+  const explicitDate = currentDate === '2026-01-02' ? '2026-01-03' : '2026-01-02';
+  const writes = [];
+  const result = await run(['--collection', 'redmine-clone', '--version', version, '--date', explicitDate, '--dry-run'], { write: async (...args) => writes.push(args), log: () => {} });
+  assert.equal(result.changed, true);
+  assert.equal(result.date, explicitDate);
+  assert.equal(writes.length, 0);
+});

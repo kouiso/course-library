@@ -32,7 +32,7 @@ on:
         required: true
         type: string
       date:
-        description: 配布日（YYYY-MM-DD、省略時は実行日）
+        description: 配布日（YYYY-MM-DD。省略時は新しい版では実行日、選択済みの版では既存の日付）
         required: false
         type: string
 
