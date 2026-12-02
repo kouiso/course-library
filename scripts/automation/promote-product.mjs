@@ -27,15 +27,29 @@ export function parseArgs(argv) {
   return args;
 }
 
-// Replaces the release fields inside one `export const <name> = { ... } as const;` block.
-// Field order inside the block is fixed by the manifest, so a line-scoped edit cannot drift.
-export function promoteProduct(source, { collection, version, date }) {
+function releaseBlock(source, collection) {
   const constName = releaseConstName(collection);
   const start = source.indexOf(`export const ${constName} = {`);
   if (start < 0) throw new Error(`No release constant ${constName} for collection "${collection}"`);
   const end = source.indexOf('} as const;', start);
   if (end < 0) throw new Error(`Release constant ${constName} is not closed with "as const"`);
-  const block = source.slice(start, end);
+  return { constName, start, end, block: source.slice(start, end) };
+}
+
+function releaseFields(source, collection) {
+  const { block, constName } = releaseBlock(source, collection);
+  const field = name => {
+    const found = block.match(new RegExp(`${name}: '([^']+)'`));
+    if (!found) throw new Error(`Release block ${constName} lacks a version/date/prefix field`);
+    return found[1];
+  };
+  return { version: field('version'), date: field('date'), prefix: field('prefix') };
+}
+
+// Replaces the release fields inside one `export const <name> = { ... } as const;` block.
+// Field order inside the block is fixed by the manifest, so a line-scoped edit cannot drift.
+export function promoteProduct(source, { collection, version, date }) {
+  const { constName, start, end, block } = releaseBlock(source, collection);
   const next = block
     .replace(/version: '[^']+'/, `version: '${version}'`)
     .replace(/date: '[^']+'/, `date: '${date}'`)
@@ -62,8 +76,10 @@ export async function run(argv, { write = writeFile, log = console.log } = {}) {
   const args = parseArgs(argv);
   if (!VERSION_RE.test(args.version)) throw new Error(`Invalid version: ${args.version}`);
   if (args.date && !DATE_RE.test(args.date)) throw new Error(`Invalid date: ${args.date}`);
-  args.date ||= new Date().toISOString().slice(0, 10);
   const source = await readFile(manifestPath, 'utf8');
+  const current = releaseFields(source, args.collection);
+  // Keep the existing date when reselecting the same version; otherwise every date-less retry becomes a date-only release PR.
+  args.date ||= current.version === args.version ? current.date : new Date().toISOString().slice(0, 10);
   const { text, changed, constName } = promoteProduct(source, args);
   if (!changed) {
     log(`"${args.collection}" already points at ${args.version}. Nothing to do.`);
