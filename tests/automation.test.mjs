@@ -96,8 +96,10 @@ test('promote-product workflow keeps the write scopes and commands needed to ope
   assert.ok(permissions, 'promote-product.yml must keep explicit workflow permissions');
   assert.match(permissions[1], /^  contents: write$/m);
   assert.match(permissions[1], /^  pull-requests: write$/m);
-  assert.ok(text.includes('git push -u origin "$branch"'), 'the workflow must push the prepared release branch');
-  assert.ok(text.includes('gh pr create --head "$branch" --title "release: '), 'the workflow must open the release PR from that branch');
+  const pushStep = /^ {6}- name: Push branch and open the promotion PR\n([\s\S]*)$/m.exec(text);
+  assert.ok(pushStep, 'promote-product.yml must keep the PR creation step');
+  assert.match(pushStep[1], /^[ \t]*git push -u origin "\$branch"[ \t]*$/m, 'the workflow must actively push the prepared release branch');
+  assert.match(pushStep[1], /^[ \t]*gh pr create --head "\$branch" --title "release: /m, 'the workflow must actively open the release PR from that branch');
 });
 test('issue heading fix lifts ### to ## and #### to ### once, outside code blocks only', async () => {
   const { fixHeadings } = await import('../scripts/automation/heading-fix.mjs');
