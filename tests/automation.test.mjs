@@ -89,6 +89,18 @@ test('every workflow that runs npm run check installs poppler first, because the
   }
   assert.deepEqual(checked.sort(), ['promote-product.yml:promote', 'verify.yml:verify']);
 });
+test('promote-product workflow keeps the write scopes and commands needed to open release PRs', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const text = await readFile('.github/workflows/promote-product.yml', 'utf8');
+  const permissions = /^permissions:\n((?:  .+\n)+)/m.exec(text);
+  assert.ok(permissions, 'promote-product.yml must keep explicit workflow permissions');
+  assert.match(permissions[1], /^  contents: write$/m);
+  assert.match(permissions[1], /^  pull-requests: write$/m);
+  const pushStep = /^ {6}- name: Push branch and open the promotion PR\n([\s\S]*)$/m.exec(text);
+  assert.ok(pushStep, 'promote-product.yml must keep the PR creation step');
+  assert.match(pushStep[1], /^[ \t]*git push -u origin "\$branch"[ \t]*$/m, 'the workflow must actively push the prepared release branch');
+  assert.match(pushStep[1], /^[ \t]*gh pr create --head "\$branch" --title "release: /m, 'the workflow must actively open the release PR from that branch');
+});
 test('issue heading fix lifts ### to ## and #### to ### once, outside code blocks only', async () => {
   const { fixHeadings } = await import('../scripts/automation/heading-fix.mjs');
   const form = '### 背景\n本文\n#### 詳細\n## 既存\n##### 深い\n```\n### コード\n```\n###見出しではない';
