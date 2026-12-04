@@ -48,6 +48,16 @@ test('wrong phrase and tampered session fail', async () => {
   const { cookie } = await loginAttempt();
   assert.equal((await req('/download/typescript/chapter-01', { headers: { Cookie: cookie + 'tampered' } })).status, 401);
 });
+test('the removed status route answers 404 to authenticated gift and product sessions', async () => {
+  for (const phrase of [localPhrase, productPhrase]) {
+    const { cookie } = await loginAttempt(phrase);
+    for (const method of ['GET', 'HEAD']) {
+      const res = await req('/status', { method, headers: { Cookie: cookie } });
+      assert.equal(res.status, 404); noCache(res);
+      if (method === 'GET') assert.match(await res.text(), /ページが見つかりません/);
+    }
+  }
+});
 test('expired, future, overlong and wrong-purpose signed sessions fail', async () => {
   const now = Math.floor(Date.now() / 1000);
   for (const token of [signed('session', now - 100, now - 1), signed('session', now + 100, now + 200), signed('session', now, now + 14401), signed('login', now, now + 100)]) {

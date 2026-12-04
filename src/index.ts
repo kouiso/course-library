@@ -245,10 +245,6 @@ async function handle(req: Request, env: AppEnv): Promise<Response> {
     const shown = await Promise.all(collections.filter(c => isPaidProduct(c) && unlocked.includes(c.id) && !misconfigured.has(c.id) && canDistributeProduct(c)).map(async c => [c.id, await presentMaterials(env, c)] as const));
     return response(catalogue(session.nonce, local, unlocked, giftLevel, Object.fromEntries(shown)));
   }
-  if (url.pathname === '/status') {
-    const gift = collections.find(isSurveyGift);
-    return gift ? response(req.method === 'HEAD' ? null : pendingCourse(gift, session.nonce)) : error(503, '配布設定の確認中です');
-  }
   const courseRoute = /^\/courses\/([a-z0-9-]+)$/.exec(url.pathname);
   if (courseRoute) {
     const course = collections.find(c => c.id === courseRoute[1]);

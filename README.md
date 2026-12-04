@@ -62,7 +62,7 @@ Local Chromium visual checks also cover desktop (1440×1000), mobile viewport (3
 
 <img src="docs/screenshots/mobile-catalogue.png" alt="Mobile synthetic survey-gift library" width="300">
 
-Windows and WSL are **pending**. Real course code, PDF password compatibility, Safari, and physical mobile devices are **not yet verified**. The production checks recorded here were made on the synthetic build only (login page, phrase authentication, catalogue, status page, and fail-closed download denial); the paid products in production have not been checked from this repository.
+Windows and WSL are **pending**. Real course code, PDF password compatibility, Safari, and physical mobile devices are **not yet verified**. The production checks recorded here were made on the synthetic build only (login page, phrase authentication, catalogue, preparation page, and fail-closed download denial); the paid products in production have not been checked from this repository.
 
 `npm run check` includes the public staged-file/history scan. The local pre-push hook runs it again before publication; install it with `npm run hooks:install`. Pattern scanning supplements manual review and cannot prove that arbitrary content is safe to publish.
 
