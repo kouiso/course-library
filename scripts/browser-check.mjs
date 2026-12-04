@@ -1,6 +1,8 @@
 // Explicit opt-in local visual verification. Reuse an installed official Playwright;
 // this script never downloads a browser or opens a personal browser profile.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -51,12 +53,26 @@ const { chromium } = load(playwrightPackage);
 const origin = 'http://127.0.0.1:8813';
 const folder = resolve('artifacts/visual');
 await mkdir(folder, { recursive: true });
+// /status no longer exists, so the preparation screen is checked at its real course URL.
+// This second bundle is visual-test-only: the normal local gift is distributable, so its release object is flipped before export to reach the real pending screen.
+const pendingEntry = resolve(folder, 'pending-entry.ts');
+const pendingOutdir = resolve(folder, 'pending-worker');
+await writeFile(pendingEntry, `import worker from '../../src/index';
+import { release } from '../../src/manifest';
+release.synthetic = false;
+export default worker;
+`);
+const pendingBuild = spawnSync(process.execPath, ['scripts/wrangler.mjs', 'deploy', pendingEntry, '--dry-run', '--outdir', pendingOutdir], { encoding: 'utf8', timeout: 20_000 });
+assert.equal(pendingBuild.status, 0, pendingBuild.stderr + pendingBuild.stdout);
+const pendingScript = resolve(pendingOutdir, 'pending-entry.js');
+const pendingOrigin = 'http://127.0.0.1:8814';
+const sessionSecret = randomBytes(32).toString('base64url');
 const checks = [];
-let mf, browserServer, browser, context, page;
+let mf, pendingMf, browserServer, browser, context, page;
 const deadline = setTimeout(() => {
   console.error('Local browser verification exceeded its 60-second bound.');
   process.exitCode = 1;
-  void Promise.allSettled([page?.close(), context?.close(), browser?.close(), browserServer?.close(), mf?.dispose()]);
+  void Promise.allSettled([page?.close(), context?.close(), browser?.close(), browserServer?.close(), mf?.dispose(), pendingMf?.dispose()]);
 }, 60_000);
 deadline.unref();
 const screenshot = name => page.screenshot({ path: resolve(folder, `${name}.png`), fullPage: true, timeout: 8000 });
@@ -71,8 +87,9 @@ async function enter() {
   await page.waitForURL(origin + '/library');
 }
 try {
-  mf = runtime({ origin, port: 8813, ipLimit: 1000, totalLimit: 1000 });
-  await mf.ready;
+  mf = runtime({ origin, port: 8813, ipLimit: 1000, totalLimit: 1000, bindings: { SESSION_SECRET: sessionSecret } });
+  pendingMf = runtime({ origin: pendingOrigin, port: 8814, ipLimit: 1000, totalLimit: 1000, bindings: { SESSION_SECRET: sessionSecret }, scriptPath: pendingScript });
+  await Promise.all([mf.ready, pendingMf.ready]);
   await seed(mf);
   browserServer = await chromium.launchServer({ headless: true, executablePath, timeout: 15000, args: ['--renderer-process-limit=1', '--disable-background-networking'] });
   browser = await chromium.connect(browserServer.wsEndpoint(), { timeout: 15000 });
@@ -190,9 +207,15 @@ try {
   } finally { await bucket.put(key, fixtures().get('typescript-exercise-10.pdf')); }
   checkpoint('Empty download: preparing page with503 and no attachment; synthetic source restored.');
 
-  await page.goto(origin + '/status');
+  const removedStatus = await context.request.get(origin + '/status');
+  assert.equal(removedStatus.status(), 404);
+  await page.goto(pendingOrigin + '/courses/typescript');
+  await page.getByRole('heading', { name: 'TypeScript教材' }).waitFor();
+  assert.match(await page.locator('main').innerText(), /現在ダウンロードできるファイルはありません/);
   assert.equal(await page.locator('a[href^="/download/"]').count(), 0);
+  await noOverflow();
   await screenshot('desktop-pending-course');
+  checkpoint('Removed status route: authenticated /status answers 404; pending gift is checked at /courses/typescript.');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(origin + '/library');
   await noOverflow();
@@ -250,5 +273,6 @@ try {
   await browser?.close().catch(() => {});
   await browserServer?.close().catch(() => {});
   await mf?.dispose().catch(() => {});
-  console.log('Closed only the temporary page, context, browser server and local test runtime created by this script.');
+  await pendingMf?.dispose().catch(() => {});
+  console.log('Closed only the temporary page, context, browser server and local test runtimes created by this script.');
 }

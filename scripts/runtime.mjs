@@ -9,9 +9,9 @@ export const basicUser = 'test-basic-user';
 export const basicPass = 'test-basic-pass';
 export const basicHeader = 'Basic ' + Buffer.from(`${basicUser}:${basicPass}`).toString('base64');
 export const digest = s => createHash('sha256').update(s).digest('hex');
-export function runtime({ origin = 'https://course.example', bindings = {}, ipLimit = 5, totalLimit = 60, port } = {}) {
+export function runtime({ origin = 'https://course.example', bindings = {}, ipLimit = 5, totalLimit = 60, port, scriptPath = 'dist/index.js' } = {}) {
   return new Miniflare(convertV4MiniflareOptions({
-    scriptPath: 'dist/index.js', modules: true, compatibilityDate: '2026-10-25', compatibilityFlags: ['nodejs_compat'],
+    scriptPath, modules: true, compatibilityDate: '2026-10-25', compatibilityFlags: ['nodejs_compat'],
     host: '127.0.0.1', ...(port ? { port } : {}),
     r2Buckets: ['MATERIALS'],
     ratelimits: {
