@@ -10,11 +10,14 @@ argument-hint: "<PR番号またはURL>"
 
 ## 投稿
 
-引数は PR の番号か URL だけ。判定は AI がそのまま PR に投稿する（磯貝さん 2026-12-05「今はもう全部AI任せなのでAIがやる」）。
+引数は PR の番号か URL だけ。判定は AI がそのまま PR に投稿する（磯貝さん 2026-12-05 JST「今はもう全部AI任せなのでAIがやる」）。
 下書き（pending review）にせず、人の承認も待たない。
 
 - 投稿は Phase 4 で、確定した review（`event` は `COMMENT` / `REQUEST_CHANGES` / `APPROVE`）として出す。
-- 投稿する名義は、そのリポジトリの決まりに従う。名義を skill の側で決めず、特定の個人の資格情報を指定もしない。
+- 投稿する名義は、投稿の直前に `gh api user --jq .login` で取った、今ログインしている GitHub アカウントとする。skill には特定の個人の資格情報を書かない。PR 作者は `gh pr view <N> --json author --jq .author.login` で取る。レビュー本文の1行目に `投稿者: <login> / PR 作者: <login>` と書く。どちらかが取れない時は投稿しない。
+- 投稿者と PR 作者が同じ時は `APPROVE` と `REQUEST_CHANGES` を使わず `COMMENT` にする。判定（must の件数とマージ可否）は本文の先頭に書く。自分の PR を自分で承認する経路を作らないため。
+- `APPROVE` は、`[MUST] = 0` と `[SHOULD] = 0` と cross-review の未解決 `W = 0` が全部そろい、投稿者と PR 作者が別の時だけ。本文には、照合した head SHA・読んだ範囲・確かめた事を書く。画像だけの `APPROVE` は出さない（Phase 4b）。
+- 自動の `APPROVE` はブランチ保護の承認数を満たし得る。人の目の代わりではないので、`APPROVE` の本文に「AI の判定。人の承認ではない」と1行書く。
 - 投稿できない時（権限・名義の制限など）は、理由を1行書き、レビュー本文のコードブロックだけを返す。
 - マージはしない。
 
@@ -90,7 +93,7 @@ User provides a PR number or URL and requests a review. The review is posted as-
 - Suggestion blocks are verified against actual file content BEFORE posting.
 - The review text returned in chat is exactly what is posted. Zero re-interpretation.
 - Catalog tag assignment is AI-mechanical — kouiso does not arbitrate `[MUST]` vs `[SHOULD]` vs `[SUGGEST]` classification.
-- PR comment body MUST follow `ja-anti-ai-tone` (no `## [TAG]:` heading, no Kansai dialect in body, no AI-formal phrases).
+- PR comment body MUST follow skill `no-ai-slop-ja` and skill `yomiyasu` (no `## [TAG]:` heading, no Kansai dialect in body, no AI-formal phrases).
 
 ---
 
@@ -154,8 +157,8 @@ Origin: 2026-08-10 kouiso 「情報を再帰的に取ってきてからレビュ
   </rule>
 
   <rule id="5" priority="P1">
-    <trigger>IF starting a PR review on any example-org repository</trigger>
-    <action>THEN read REVIEW.md and AGENTS.md before reading a single line of code: `cat $(git rev-parse --show-toplevel)/REVIEW.md && cat $(git rev-parse --show-toplevel)/AGENTS.md`. Extract instant-reject conditions (e.g., `as` ban, `any` ban, DRY mandatory) before reviewing.</action>
+    <trigger>IF starting a PR review on any repository</trigger>
+    <action>THEN read whichever of REVIEW.md, AGENTS.md and CLAUDE.md exist at the repo root before reading a single line of code (`ls $(git rev-parse --show-toplevel)/{REVIEW,AGENTS,CLAUDE}.md 2>/dev/null`; a missing file is skipped, not an error). Extract instant-reject conditions (e.g., `as` ban, `any` ban, DRY mandatory) before reviewing.</action>
     <reason>BECAUSE project-specific rules override generic review instincts. Past incident: REVIEW.md violations (`as jest.Mock`, inline `typeof` guard, DRY) were missed entirely because REVIEW.md was not read first.</reason>
   </rule>
 
@@ -311,7 +314,7 @@ Evidence: Line 88 inside forEach. Impact: O(n) DB calls for n users."
 
 ### CodeRabbit
 
-CodeRabbit のスレッドに触る前に、必ず skill `coderabbit-review` を読んで従う。手順はあれが唯一の正本。
+CodeRabbit のスレッドに触る前に、このファイルの「CodeRabbit & Bot Thread Handling」節を読んで従う。手順はあの節が唯一の正本。
 
 ---
 
@@ -347,7 +350,7 @@ Phase order: 0.5 → 1 → 1.5 → 2 → 3 → 4 → 5.
 - **Phase 1**: Gather PR context + Coverage Report
 - **Phase 1.5**: External resource fetch gate (self-fetch first, kouiso copy-paste fallback)
 - **Phase 2**: Multi-perspective subagent review + Coverage Matrix gate + Codex adversarial cross-review (2d, Claude subagent fallback)
-- **Phase 3**: Classification + filtering + summary (3a / 3b / 3b.5 / 3c-existing-draft / 3d / 3e)
+- **Phase 3**: Classification + filtering + summary (3a / 3b / 3b.5 / 3c-past-posts / 3d / 3e)
 - **Phase 4**: Per-finding build + posting (4a comments / 4b LGTM Approve)
 - **Phase 5**: Self-review (post-post verification)
 
@@ -402,7 +405,7 @@ For each surviving candidate PR's author, search all in-scope repos for paired/c
 Cache by author to avoid duplicate calls:
 
 ```bash
-gh pr list --repo example-org/<each_repo> --author <author> --state open --json number,title,headRefName,reviewDecision,updatedAt,isDraft
+gh pr list --repo <OWNER>/<each_repo> --author <author> --state open --json number,title,headRefName,reviewDecision,updatedAt,isDraft
 ```
 
 Repos in scope: pull them from the owner, do not hardcode a list.
@@ -454,13 +457,13 @@ Then execute the remaining steps of the pre-read (Steps 1-6 below):
    gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json title,body,headRefName,baseRefName,headRefOid,changedFiles,additions,deletions,author,closingIssuesReferences,isDraft,reviewDecision
    ```
 2. Full diff: `gh pr diff <PR_NUMBER> --repo <OWNER/REPO>`
-3. All existing review comments (human + bot + PR author self-comments + kouiso's past drafts):
+3. All existing review comments (human + bot + PR author self-comments + 自分の過去の投稿済みコメント):
    ```bash
    gh api repos/<OWNER>/<REPO>/pulls/<PR_NUMBER>/comments
    ```
-4. Existing pending review (if kouiso has past drafts on this PR):
+4. 自分の過去の投稿済み review（pending は作らんので、下書きは取らん）:
    ```bash
-   gh api graphql -f query='{ repository(...) { pullRequest(...) { reviews(states:PENDING, last:5) { nodes { id author { login } comments(first:50) { nodes { id path line startLine body } } } } } }'
+   gh api repos/<OWNER>/<REPO>/pulls/<PR_NUMBER>/reviews
    ```
 5. CodeRabbit and other bot reviews
 6. Linked Issue body + comments, parent epic body + comments
@@ -734,7 +737,7 @@ Then ask kouiso (single AskUserQuestion call with these options, in plain Japane
 
 **リンクは選択肢より先に渡す。** AskUserQuestion の本文に、開けんかった URL を1行ずつそのまま
 貼る。表を出したから本文では省略してええ、にはならん。kouiso が最初に要るのはリンクで、選択肢は
-その後。詳細は skill `rule-state-why-before-asking`。
+その後。
 
 Detection: 取得失敗について AskUserQuestion を出した AND その本文に full URL が入ってへん = VIOLATION。
 Detection: 取得失敗報告の表を出さずに AskUserQuestion へ進んだ = VIOLATION。
@@ -1010,7 +1013,7 @@ say in the first line that the previous round missed them. Do not present a drip
 
 Phase 3 produces a triaged finding list, not posted comments. Posting happens in Phase 4.
 
-Sub-phase order: **3a → 3b → 3b.5 → 3c (existing-draft handling) → 3d (summary) → 3e (gate ②)**.
+Sub-phase order: **3a → 3b → 3b.5 → 3c (past-posts reconciliation) → 3d (summary) → 3e (gate ②)**.
 
 #### Phase 3a — Catalog match + 3-axis AND filter
 
@@ -1113,41 +1116,30 @@ Compare each finding against all existing review comments fetched in Phase 1.
 | CodeRabbit / other bot, thread resolved | Treat as new finding (resolved = the conversation is closed; raise fresh thread if still relevant) |
 | Human reviewer (not kouiso) | Drop the finding. Record `重複により drop: <reviewer> #thread <topic>` in summary |
 | PR author's self-comment (reasoning explanation) | If parent needs to challenge → re-tag as `[Q]`. Otherwise drop |
-| Kouiso's own past comment | Hand off to Phase 3c (existing-draft handling) — do NOT drop here |
+| Kouiso's own past comment | Hand off to Phase 3c (past-posts reconciliation) — do NOT drop here |
 | Weak symbol match | Keep finding, annotate `重複候補あり: <reviewer> #thread` in summary; the AI decides in Phase 4 |
 
 **Multi-file finding**: if one finding logically applies to multiple files, prefer keeping it as a single conceptual finding but post N threads (one per file, one line range each, cross-referencing the others by URL). Do NOT post a thread on file A that mentions file B's lines — GitHub line resolution requires the comment be on the actual line.
 
-#### Phase 3c — Existing-draft black-box handling (memory: 既存 draft への first-pass 原則)
+#### Phase 3c — 自分の過去の投稿との照合
 
-Match kouiso's existing pending draft comments against current findings:
+下書きは作らんので、照合する相手は Phase 1 で取った「投稿済み」の自分のコメントだけ。投稿済みのコメントは書き換えも消しもせん（投稿は出荷物）。
 
 | State | Action |
 | --- | --- |
-| Existing draft matches current finding text and line range | **Leave as-is** (残置) |
-| Existing draft matches current finding but text needs update | `updatePullRequestReviewComment` to rewrite body |
-| Existing draft no longer applies (finding dropped, or line drifted off) | `deletePullRequestReviewComment` to remove |
-| Existing draft on a line that no longer exists in the diff | Delete |
-
-This phase plans autonomously. Execution happens lazily:
-
-- 残置 (`updatePullRequestReviewComment` skipped) → no action needed
-- 書換 → execute `updatePullRequestReviewComment` during Phase 4a-post (after the summary is written)
-- 削除 → execute `deletePullRequestReviewComment` during Phase 4a-post (after the summary is written)
-
-The Phase 3d summary lists planned 書換 / 削除 by thread id + 1-line topic. The AI executes as planned in Phase 4a-post.
+| 投稿済みコメントが今の指摘と同じ文面・同じ行 | 新しく投稿しない（残置） |
+| 投稿済みコメントと同じ指摘だが、直す内容が変わった | 同じスレッドに `@<author>` 付きで返信する（新しいスレッドは作らん） |
+| 投稿済みコメントの指摘がもう当てはまらない（直った・行が動いた） | 消さん。今の head でどうなったかをレビュー本文に1行書く |
 
 Phase 3d summary line:
 
 ```
-既存 draft 処理予定: N 件残置 / X 件書換 / Y 件削除
-  - 書換: <thread-id> "<topic 1 行>"
-  - 削除: <thread-id> "<topic 1 行>"
+過去の投稿との照合: N 件残置 / X 件返信 / Y 件は当てはまらなくなった
 ```
 
 **Prohibited**:
-- Posting a meta-comment ("line range drifted") on top of an existing draft
-- Creating a new thread on the same line while the existing draft is still there
+- Posting a meta-comment ("line range drifted") on top of an existing posted comment
+- Creating a new thread on the same line while the existing posted comment is still there
 
 #### Phase 3d — Severity summary
 
@@ -1170,7 +1162,7 @@ Summary table:
 | [IMO] | N | ... |
 | [NITS] | N | ... |
 
-既存 draft 処理: N 件残置 / X 件書換 / Y 件削除
+過去の投稿との照合: N 件残置 / X 件返信 / Y 件は当てはまらなくなった
 重複により drop / reply-reserved: N 件
 重複候補あり (Phase 4 で判断): N 件
 Cross-review @<headRefOid-short> (<codex|claude-subagent>): R<n> / agree X / refuted-dropped Y / cross-new Z / unresolved W
@@ -1212,7 +1204,7 @@ Branch based on Phase 3e gate ②.
 
 Execution order within Phase 4a:
 
-1. **First**: existing-draft housekeeping (from Phase 3c plan) — `updatePullRequestReviewComment` for 書換, `deletePullRequestReviewComment` for 削除. Do this BEFORE posting new comments so the GraphQL thread state is clean.
+1. **First**: 過去の投稿との照合（Phase 3c）の結果を反映する。残置は何もしない。返信は新しいスレッドを作る前に出す。
 2. **Then**: pre-post SHA drift check (Step 0 below)
 3. **Then**: per-comment build → post, in catalog order: MUST → SHOULD → SUGGEST → Q → IMO → NITS, plus reply-reserved entries to bot threads.
 
@@ -1226,7 +1218,7 @@ For each finding:
 
 Every comment body is at most three blocks and fits the length limits unaided
 (地の文 200 chars, longest sentence 80, 3 paragraphs). Sentences target under 40
-chars per `ja-anti-ai-tone` の GitHub PR review comment 行。書けたら**投稿する前に**
+chars per this file の Step build-iii の GitHub PR review comment 行（文体は skill `no-ai-slop-ja` に従う）。書けたら**投稿する前に**
 自分で数える（見張りは 2026-11-17 に外した）。投稿の直前やない。下書きの段階で数えておく。
 
 Detection: a comment was posted without its length counted on that exact text = VIOLATION.
@@ -1462,7 +1454,7 @@ Detection: a report/summary mentions a PR by number without its title on first m
 
 返すのはコードブロック1つのレビュー本文だけ。ファイルや別ページは作らん。1つのレビューを複数の返事に割らん。
 
-1. 結論1行（Approve するか、コメントを投稿するか）。続けて `owner/repo#N` + PR タイトル + 照合した head SHA。複数 PR の時は PBI ごとに並べ、推奨するマージ順を1行で書く。
+1. 結論1行（Approve するか、コメントを投稿するか）。次の行に `投稿者: <login> / PR 作者: <login>`。続けて `owner/repo#N` + PR タイトル + 照合した head SHA。複数 PR の時は PBI ごとに並べ、推奨するマージ順を1行で書く。
 2. 指摘ごとに、丸番号 + 題、`どうなる`、`どうする`、確信度（コードを読んで言える NN% / 実機込み NN%）、`投稿する文面`。専門語は初めて出た所に括弧で訳す。丸番号は改版でも詰め直さない。
 3. PR ごとのマージ可否: `はい` / `いいえ`（何が残るか）/ `はい（ただし<PR>のマージが先）`。赤い `reviewDecision`・失敗チェック・古い Approve だけを理由に `いいえ` と書かない（Phase 4c の3手で確かめる）。
 
@@ -1493,7 +1485,7 @@ If SHA matches → proceed.
 **Step 1 — Return the review text.** Step build-v のコードブロックを返事に書く。投稿する文面と同じ物を書く。
 
 **Step 2 — Post.**
-- New threads: one `POST /repos/<O>/<R>/pulls/<N>/reviews` with `comments[]` (path / line / body). `event` は MUST か SHOULD があれば `REQUEST_CHANGES`、無ければ `COMMENT`。自分の PR など `REQUEST_CHANGES` が使えない時は `COMMENT`。pending にしない。
+- New threads: one `POST /repos/<O>/<R>/pulls/<N>/reviews` with `comments[]` (path / line / body). `event` は MUST か SHOULD があれば `REQUEST_CHANGES`、無ければ `COMMENT`。投稿者と PR 作者が同じ時、または `REQUEST_CHANGES` が使えない時は `COMMENT`（「## 投稿」の節）。pending にしない。
 - Reply to an existing bot thread (from Phase 3b.5): REST `POST /repos/<O>/<R>/pulls/<N>/comments/<COMMENT_ID>/replies` with `@<author>` mention.
 
 **Step 3 — Report.** `投稿済み: [<TAG>] <1 行 title> — <thread URL>` を1件ずつ。最後に件数と `投稿済み一覧:` の番号付き本文。
@@ -1505,23 +1497,24 @@ If SHA matches → proceed.
 1. **LGTM image fetch** (2-tier fallback):
    - Tier 1: `WebFetch(url="https://lgtmeow.com/", prompt="Extract one LGTM cat image URL in the form https://lgtm-images.lgtmeow.com/<date>/<uuid>.webp. Return only the URL, nothing else.")`
    - Tier 2: if Tier 1 returns no URL or returns prose instead, use `Bash`: `curl -sL https://lgtmeow.com/ | grep -oE 'https://lgtm-images\.lgtmeow\.com/[^"'\'']+\.(webp|png|jpg|gif)' | head -1`
-   - If both fail, Approve with an empty body.
+   - If both fail, Approve without the image (the body still carries the grounds below).
 
    Retry once on transient failure per tier.
-2. **Approve body construction — image only, zero prose**:
+2. **Approve body construction — 根拠を残す**:
    ```markdown
+   AI の判定。人の承認ではない。
+   head <sha 8桁> で <読んだ範囲> を読み、<確かめた事> を確かめた。must・should は 0 件。
+
    ![LGTM](<image-url>)
    ```
-   The body is exactly one image markdown line. No `LGTM 🙏`, no summary of what was
-   verified, no follow-up request, no emoji line, no blank-line-separated sentence.
-   Anything the reviewee must act on belongs in an inline comment or a separate issue,
-   never in an Approve body.
-3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE` and `body: <approve_body>`. SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。自分の PR など `APPROVE` が使えない時は `COMMENT`。
+   根拠の2行を省いた、画像だけの Approve は出さない。直してほしい事は inline comment か
+   別の issue に書き、Approve の本文には書かない。
+3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE` and `body: <approve_body>`. SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。投稿者と PR 作者が同じ時、または `APPROVE` が使えない時は `COMMENT`。
 4. **Confirm**: report the PR URL and re-display the body verbatim.
 
 **Prohibited in 4b**:
-- ANY non-image text in the Approve body — kudos, verification summary, follow-up
-  request, `LGTM 🙏`. The body is the image markdown line and nothing else.
+- 根拠の行が無い Approve（画像だけ・`LGTM 🙏` だけ）。
+- 投稿者と PR 作者が同じ時の Approve（`COMMENT` にする。「## 投稿」の節）。
   Check it yourself before posting (the hook was removed 2026-11-17).
 
 ### Phase 4c: Merge-readiness by evidence, never by flags
@@ -1592,7 +1585,7 @@ After all comments / Approve body are posted:
    ones that no longer land on an existing line and re-post them, and report in one line
    `head が <old>→<new> に動いたので <N> 件を貼り直した`. Stop and report only when the new diff no
    longer contains the file at all.
-2. **Existing-draft reconciliation**: confirm Phase 3c handling (残置 / 書換 / 削除) was executed correctly via GraphQL re-fetch
+2. **過去の投稿との照合**: Phase 3c の結果（残置 / 返信）が実際の投稿と合っているかを、`gh api` で取り直して確かめる
 
 Fix any issues immediately (update or delete+recreate).
 
@@ -1606,11 +1599,9 @@ Fix any issues immediately (update or delete+recreate).
 
 Posting uses `gh api`:
 
-- Checking for existing pending reviews with GraphQL `reviews(states: PENDING)`
+- Listing past posted reviews with REST `GET /repos/<O>/<R>/pulls/<N>/reviews`
 - Posting a review with inline comments: `POST /repos/<O>/<R>/pulls/<N>/reviews` (`event`, `comments[]`)
 - Replying to existing threads with REST `/pulls/<N>/comments/<COMMENT_ID>/replies`
-- Updating comments with `updatePullRequestReviewComment`
-- Deleting comments with `deletePullRequestReviewComment`
 
 ---
 
@@ -1684,7 +1675,7 @@ subagent へ渡す prompt にはこの節を貼る。
 サーバー側の契約変更を含む差分では**必ず**確認：
 
 1. **旧クライアント破壊の検知** - GraphQLフィールド/enum の削除・リネーム、既存フィールドの挙動変更、RESTレスポンスキーの削除、必須化・バリデーション強化が、まだ更新していない既リリースアプリを壊さないか
-2. **該当シグナルがあれば** skill `old-client-impact-merge-guard` を読み込んで判定する（MUST級。このファイルの「レビュー基準 — 判断の物差し」節、MUST の d 項に対応）
+2. **該当シグナルがあれば**、このファイルの「レビュー基準 — 判断の物差し」節の MUST の d 項で判定する（MUST級）
 3. **リリース順の指摘** - API先行デプロイで旧アプリの体験が壊れる場合は、`@deprecated`+安全な値の維持、クライアントバージョン出し分け、強制update後の有効化などの代替をコメントで提案する
 
 ### より良い実装の提案
