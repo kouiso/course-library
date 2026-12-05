@@ -1114,10 +1114,12 @@ Compare each finding against all existing review comments fetched in Phase 1.
 | --- | --- |
 | CodeRabbit / other bot, thread NOT resolved | Reserve as `reply` to existing thread. Reply body mentions PR author + adds the reviewer's perspective + reminds author to reply to the original bot comment |
 | CodeRabbit / other bot, thread resolved | Treat as new finding (resolved = the conversation is closed; raise fresh thread if still relevant) |
-| Human reviewer (not the posting account) | Drop the finding. Record `重複により drop: <reviewer> #thread <topic>` in summary |
+| Human reviewer (not the posting account) | Drop the comment only. A `[MUST]`/`[SHOULD]` finding stays in the Phase 3e count (下の「drop しても判定には数える」). Record `重複により drop: <severity> <reviewer> #thread <topic>` in summary |
 | PR author's self-comment (reasoning explanation) | If parent needs to challenge → re-tag as `[Q]`. Otherwise drop |
 | The posting account's own past comment (the login from `gh api user`, taken before this phase; kouiso is just one such account) | Hand off to Phase 3c (past-posts reconciliation) — do NOT drop here |
 | Weak symbol match | Keep finding, annotate `重複候補あり: <reviewer> #thread` in summary; the AI decides in Phase 4 |
+
+**drop しても判定には数える**: 3b.5 で外すのは投稿（コメント）だけで、欠陥そのものではない。他の人の指摘と重なって drop した指摘、bot のスレッドへの返信に回した指摘のうち `[MUST]`・`[SHOULD]` は、Phase 3e の `[MUST]`・`[SHOULD]` の件数に残す。他の人がもう書いた must が直っていないのに、自分の投稿から消えたせいで Approve になる、という経路を作らないため。数えないのは、指摘が今の head で当てはまらないと確かめた時（直った・行が消えた）だけ。
 
 **Multi-file finding**: if one finding logically applies to multiple files, prefer keeping it as a single conceptual finding but post N threads (one per file, one line range each, cross-referencing the others by URL). Do NOT post a thread on file A that mentions file B's lines — GitHub line resolution requires the comment be on the actual line.
 
@@ -1127,7 +1129,7 @@ Compare each finding against all existing review comments fetched in Phase 1.
 
 | State | Action |
 | --- | --- |
-| 投稿済みコメントが今の指摘と同じ文面・同じ行 | 新しく投稿しない（残置） |
+| 投稿済みコメントが今の指摘と同じ文面・同じ行 | 新しく投稿しない（残置）。`[MUST]`・`[SHOULD]` なら Phase 3e の件数には数える |
 | 投稿済みコメントと同じ指摘だが、直す内容が変わった | 同じスレッドに `@<author>` 付きで返信する（新しいスレッドは作らん） |
 | 投稿済みコメントの指摘がもう当てはまらない（直った・行が動いた） | 消さん。今の head でどうなったかをレビュー本文に1行書く |
 
@@ -1163,7 +1165,7 @@ Summary table:
 | [NITS] | N | ... |
 
 過去の投稿との照合: N 件残置 / X 件返信 / Y 件は当てはまらなくなった
-重複により drop / reply-reserved: N 件
+重複により drop / reply-reserved: N 件（うち判定に数える must X / should Y）
 重複候補あり (Phase 4 で判断): N 件
 Cross-review @<headRefOid-short> (<codex|claude-subagent>): R<n> / agree X / refuted-dropped Y / cross-new Z / unresolved W
   - レビュアー異議あり: <finding-id> <1行>   (W ≥ 1 の場合のみ、W 行)
@@ -1174,6 +1176,8 @@ Cross-review @<headRefOid-short> (<codex|claude-subagent>): R<n> / agree X / ref
 #### Phase 3e — Gate ② (posting / Approve decision)
 
 Mechanical branch on counts (no AI judgment):
+
+`[MUST]`・`[SHOULD]` の件数は、投稿する指摘に、3b.5 で重複により drop した分・bot への返信に回した分・3c で残置した分（どれも今の head でまだ当てはまるもの）を足した数。投稿しない指摘でも判定からは外さない。例: 他の人が書いた未解決の must と同じ指摘を 3b.5 で drop し、ほかの指摘が 0 件なら、`[MUST] = 1` で Phase 4a に進み、Approve しない。
 
 | Condition | Branch |
 | --- | --- |
@@ -1488,6 +1492,7 @@ head が動いてやり直す時は、取り直した新しい `headRefOid` を�
 
 **Step 2 — Post.**
 - New threads: one `POST /repos/<O>/<R>/pulls/<N>/reviews` with `comments[]` (path / line / body). `event` は MUST か SHOULD があれば `REQUEST_CHANGES`、無ければ `COMMENT`。投稿者と PR 作者が同じ時、または `REQUEST_CHANGES` が使えない時は `COMMENT`（「## 投稿」の節）。pending にしない。
+- 判定に数える must・should が、重複で drop した分・残置した分・bot のスレッドへの返信に回した分だけで、新しいスレッドが 0 件の時も、review は出す（`comments[]` は空、`event` は上と同じ規則）。本文に `must N 件・should N 件（既存スレッドと重複: <thread URL>）` と書く。返信の endpoint は review を作らないので、返信だけでは判定が残らない。何も投稿せずに終えると、判定が PR に残らない。
 - Reply to an existing bot thread (from Phase 3b.5): REST `POST /repos/<O>/<R>/pulls/<N>/comments/<COMMENT_ID>/replies` with `@<author>` mention.
 
 **Step 3 — Report.** `投稿済み: [<TAG>] <1 行 title> — <thread URL>` を1件ずつ。最後に件数と `投稿済み一覧:` の番号付き本文。
