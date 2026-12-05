@@ -1590,7 +1590,7 @@ After all comments / Approve body are posted:
    ones that no longer land on an existing line and re-post them, and report in one line
    `head が <old>→<new> に動いたので <N> 件を貼り直した`. Stop and report only when the new diff no
    longer contains the file at all.
-   Approve を投稿済みで、その review の `commit_id` が今の head と違う時は、その Approve を dismiss する（`PUT /repos/<O>/<R>/pulls/<N>/reviews/<id>/dismissals` に `message` と `event=DISMISS`）。dismiss が失敗した時（保護された枝で、投稿者に dismiss の権限が無い場合など）は、そこで止めて、古い承認が残っていることと review の id を報告し、権限のある人に外してもらう。読んでいない head に承認を残さない。新しい head を読み直して must・should が 0 件なら、新しい `commit_id` で出し直す。
+   Approve を投稿済みで、その review の `commit_id` が今の head と違う時は、その Approve を dismiss する（`PUT /repos/<O>/<R>/pulls/<N>/reviews/<id>/dismissals` に `message` と `event=DISMISS`）。dismiss が失敗した時（保護された枝で、投稿者に dismiss の権限が無い場合など）は、そこで止めて、古い承認が残っていることと review の id を報告し、権限のある人に外してもらう。読んでいない head に承認を残さない。新しい head で Phase 2 から 3e までをやり直し、3e の判定（must・should・未解決の異議・変更画面の確認状況）が Approve になる時だけ、新しい `commit_id` で出し直す。
 2. **過去の投稿との照合**: Phase 3c の結果（残置 / 返信）が実際の投稿と合っているかを、`gh api` で取り直して確かめる
 
 Fix any issues immediately (update or delete+recreate).
