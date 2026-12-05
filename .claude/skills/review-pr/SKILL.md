@@ -1114,9 +1114,9 @@ Compare each finding against all existing review comments fetched in Phase 1.
 | --- | --- |
 | CodeRabbit / other bot, thread NOT resolved | Reserve as `reply` to existing thread. Reply body mentions PR author + adds the reviewer's perspective + reminds author to reply to the original bot comment |
 | CodeRabbit / other bot, thread resolved | Treat as new finding (resolved = the conversation is closed; raise fresh thread if still relevant) |
-| Human reviewer (not kouiso) | Drop the finding. Record `重複により drop: <reviewer> #thread <topic>` in summary |
+| Human reviewer (not the posting account) | Drop the finding. Record `重複により drop: <reviewer> #thread <topic>` in summary |
 | PR author's self-comment (reasoning explanation) | If parent needs to challenge → re-tag as `[Q]`. Otherwise drop |
-| Kouiso's own past comment | Hand off to Phase 3c (past-posts reconciliation) — do NOT drop here |
+| The posting account's own past comment (the login from `gh api user`, taken before this phase; kouiso is just one such account) | Hand off to Phase 3c (past-posts reconciliation) — do NOT drop here |
 | Weak symbol match | Keep finding, annotate `重複候補あり: <reviewer> #thread` in summary; the AI decides in Phase 4 |
 
 **Multi-file finding**: if one finding logically applies to multiple files, prefer keeping it as a single conceptual finding but post N threads (one per file, one line range each, cross-referencing the others by URL). Do NOT post a thread on file A that mentions file B's lines — GitHub line resolution requires the comment be on the actual line.
@@ -1482,6 +1482,8 @@ contains the file the finding points at.
 
 If SHA matches → proceed.
 
+head が動いてやり直す時は、取り直した新しい `headRefOid` を基準に置き換える。Phase 4b の `commit_id` と Phase 5 の比べには、この新しい値を使う（Phase 1 の値は使わない）。
+
 **Step 1 — Return the review text.** Step build-v のコードブロックを返事に書く。投稿する文面と同じ物を書く。
 
 **Step 2 — Post.**
@@ -1509,6 +1511,7 @@ If SHA matches → proceed.
    ![LGTM](<image-url>)
    ```
    先頭の `Devin Review:` の行は、公開リポジトリで今の head の Devin Review が未完了の時だけ書く。完了済みなら書かない。
+   公開リポジトリで Devin Review か CodeRabbit の未解決スレッドが残る時は、「未解決 N 件。解決するまでマージしない。」の1行も足す（件数は投稿の直前に取り直す）。
    根拠の2行を省いた、画像だけの Approve は出さない。直してほしい事は inline comment か
    別の issue に書き、Approve の本文には書かない。
 3. **Post**: 先に Phase 4a の Step 0（head の SHA 確認）を行い、head が動いていたら Approve を出さず Phase 3 からやり直す。そのうえで `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE`, `commit_id: <Phase 1 で読んだ head の SHA>` and `body: <approve_body>`（`commit_id` を省くと GitHub は最新の commit に付けるため、読んでいない commit への承認になり得る）. SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。投稿者と PR 作者が同じ時、または `APPROVE` が使えない時は `COMMENT`。
@@ -1587,7 +1590,7 @@ After all comments / Approve body are posted:
    ones that no longer land on an existing line and re-post them, and report in one line
    `head が <old>→<new> に動いたので <N> 件を貼り直した`. Stop and report only when the new diff no
    longer contains the file at all.
-   Approve を投稿済みで、その review の `commit_id` が今の head と違う時は、その Approve を dismiss する（`PUT /repos/<O>/<R>/pulls/<N>/reviews/<id>/dismissals` に `message` と `event=DISMISS`）。読んでいない head に承認を残さない。新しい head を読み直して must・should が 0 件なら、新しい `commit_id` で出し直す。
+   Approve を投稿済みで、その review の `commit_id` が今の head と違う時は、その Approve を dismiss する（`PUT /repos/<O>/<R>/pulls/<N>/reviews/<id>/dismissals` に `message` と `event=DISMISS`）。dismiss が失敗した時（保護された枝で、投稿者に dismiss の権限が無い場合など）は、そこで止めて、古い承認が残っていることと review の id を報告し、権限のある人に外してもらう。読んでいない head に承認を残さない。新しい head を読み直して must・should が 0 件なら、新しい `commit_id` で出し直す。
 2. **過去の投稿との照合**: Phase 3c の結果（残置 / 返信）が実際の投稿と合っているかを、`gh api` で取り直して確かめる
 
 Fix any issues immediately (update or delete+recreate).
