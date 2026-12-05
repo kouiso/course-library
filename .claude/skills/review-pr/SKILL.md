@@ -14,7 +14,7 @@ argument-hint: "<PR番号またはURL>"
 下書き（pending review）にせず、人の承認も待たない。
 
 - 投稿は Phase 4 で、確定した review（`event` は `COMMENT` / `REQUEST_CHANGES` / `APPROVE`）として出す。
-- 投稿する名義は、投稿の直前に `gh api user --jq .login` で取った、今ログインしている GitHub アカウントとする。skill には特定の個人の資格情報を書かない。PR 作者は `gh pr view <N> --json author --jq .author.login` で取る。レビュー本文の1行目に `投稿者: <login> / PR 作者: <login>` と書く。どちらかが取れない時は投稿しない。
+- 投稿する名義は、投稿の直前に `gh api user --jq .login` で取った、今ログインしている GitHub アカウントとする。skill には特定の個人の資格情報を書かない。PR 作者は `gh pr view <N> --repo <OWNER/REPO> --json author --jq .author.login` で取る（引数が URL の時は URL をそのまま渡す。`--repo` を付けないと、今いる checkout の同じ番号の PR を読む）。レビュー本文の1行目に `投稿者: <login> / PR 作者: <login>` と書く。どちらかが取れない時は投稿しない。
 - 投稿者と PR 作者が同じ時は `APPROVE` と `REQUEST_CHANGES` を使わず `COMMENT` にする。判定（must の件数とマージ可否）は本文の先頭に書く。自分の PR を自分で承認する経路を作らないため。
 - `APPROVE` は、`[MUST] = 0` と `[SHOULD] = 0` と cross-review の未解決 `W = 0` が全部そろい、投稿者と PR 作者が別の時だけ。本文には、照合した head SHA・読んだ範囲・確かめた事を書く。画像だけの `APPROVE` は出さない（Phase 4b）。
 - 自動の `APPROVE` はブランチ保護の承認数を満たし得る。人の目の代わりではないので、`APPROVE` の本文に「AI の判定。人の承認ではない」と1行書く。
@@ -799,7 +799,7 @@ Launch one subagent per review dimension (or merged dimension pair, for Small sc
 
 **Before calling Agent**, parent must:
 
-1. Read the 「レビュー基準」 section of this file and copy the `[MUST]` / `[SHOULD]` / `[SUGGEST]` catalog tables as literal markdown strings (call them `MUST_CATALOG`, `SHOULD_CATALOG`, `SUGGEST_CATALOG`)
+1. Read the category-code table under Phase 3a Check 1 of this file (the single source of the catalog) and copy its `[MUST]` / `[SHOULD]` / `[SUGGEST]` rows as literal markdown strings (call them `MUST_CATALOG`, `SHOULD_CATALOG`, `SUGGEST_CATALOG`)
 2. Capture `gh pr diff <PR_NUMBER>` output as `PR_DIFF` (the literal unified diff)
 3. Capture author self-comments from Phase 1 as `AUTHOR_COMMENTS`
 4. Build `SPEC_BASELINE` from the **PBI**, not the SBI: copy the parent PBI's `AC` / `TO-BE` /
@@ -1025,7 +1025,7 @@ For each candidate finding, run two checks:
 
 | Try in order | Catalog source |
 | --- | --- |
-| `[MUST]` | code-review.md → BUG / SECURITY / TYPE-UNSAFE / TYPE-NONULL-ASSERT / TYPE-LOOSE / STYLE-ENUM / STYLE-NO-DESTRUCT / PERF-NAMED / DESIGN-DEEP-NEST / DESIGN-WRONG-CONTROL / DESIGN-WRONG-COLLECTION / DESIGN-DUPLICATION / MAINTAIN-MAGIC-NUM-5 / STYLE-RETURNVAL-MISUSE / CONFLICT-ARTIFACT / EVIDENCE-MISSING（Severity Decision Tree の MUST の f。code-review.md に無くても落とさない） |
+| `[MUST]` | このファイルのこの表が正本 → BUG / SECURITY / TYPE-UNSAFE / TYPE-NONULL-ASSERT / TYPE-LOOSE / STYLE-ENUM / STYLE-NO-DESTRUCT / PERF-NAMED / DESIGN-DEEP-NEST / DESIGN-WRONG-CONTROL / DESIGN-WRONG-COLLECTION / DESIGN-DUPLICATION / MAINTAIN-MAGIC-NUM-5 / STYLE-RETURNVAL-MISUSE / CONFLICT-ARTIFACT / EVIDENCE-MISSING（Severity Decision Tree の MUST の f） |
 | `[SHOULD]` | DESIGN-EXTRACT-FUNCTION / DESIGN-COMMON-EXTRACT-2 / PERF-OPTIONAL / NAMING-IMPROVEMENT |
 | `[SUGGEST]` | STYLE-HOIST-ARROW / MAINTAIN-MAGIC-NUM-2 / STATE-MGMT / CLEANUP-LEAK / CATCH-SWALLOW |
 | `[Q]` | intent-unclear |
@@ -1204,8 +1204,8 @@ Branch based on Phase 3e gate ②.
 
 Execution order within Phase 4a:
 
-1. **First**: 過去の投稿との照合（Phase 3c）の結果を反映する。残置は何もしない。返信は新しいスレッドを作る前に出す。
-2. **Then**: pre-post SHA drift check (Step 0 below)
+1. **First**: pre-post SHA drift check (Step 0 below). head が動いていたら、返信を1件も出す前に Phase 3 と 4a-build をやり直す。
+2. **Then**: 過去の投稿との照合（Phase 3c）の結果を反映する。残置は何もしない。返信は新しいスレッドを作る前に出す。
 3. **Then**: per-comment build → post, in catalog order: MUST → SHOULD → SUGGEST → Q → IMO → NITS, plus reply-reserved entries to bot threads.
 
 For each finding, build the comment first (4a-build), then post (4a-post).
@@ -1502,14 +1502,16 @@ If SHA matches → proceed.
    Retry once on transient failure per tier.
 2. **Approve body construction — 根拠を残す**:
    ```markdown
+   Devin Review: 今の head <sha> では未実施。完了して指摘が解決するまでマージしない。
    AI の判定。人の承認ではない。
    head <sha 8桁> で <読んだ範囲> を読み、<確かめた事> を確かめた。must・should は 0 件。
 
    ![LGTM](<image-url>)
    ```
+   先頭の `Devin Review:` の行は、公開リポジトリで今の head の Devin Review が未完了の時だけ書く。完了済みなら書かない。
    根拠の2行を省いた、画像だけの Approve は出さない。直してほしい事は inline comment か
    別の issue に書き、Approve の本文には書かない。
-3. **Post**: `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE` and `body: <approve_body>`. SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。投稿者と PR 作者が同じ時、または `APPROVE` が使えない時は `COMMENT`。
+3. **Post**: 先に Phase 4a の Step 0（head の SHA 確認）を行い、head が動いていたら Approve を出さず Phase 3 からやり直す。そのうえで `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE`, `commit_id: <Phase 1 で読んだ head の SHA>` and `body: <approve_body>`（`commit_id` を省くと GitHub は最新の commit に付けるため、読んでいない commit への承認になり得る）. SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。投稿者と PR 作者が同じ時、または `APPROVE` が使えない時は `COMMENT`。
 4. **Confirm**: report the PR URL and re-display the body verbatim.
 
 **Prohibited in 4b**:
@@ -1585,6 +1587,7 @@ After all comments / Approve body are posted:
    ones that no longer land on an existing line and re-post them, and report in one line
    `head が <old>→<new> に動いたので <N> 件を貼り直した`. Stop and report only when the new diff no
    longer contains the file at all.
+   Approve を投稿済みで、その review の `commit_id` が今の head と違う時は、その Approve を dismiss する（`PUT /repos/<O>/<R>/pulls/<N>/reviews/<id>/dismissals` に `message` と `event=DISMISS`）。読んでいない head に承認を残さない。新しい head を読み直して must・should が 0 件なら、新しい `commit_id` で出し直す。
 2. **過去の投稿との照合**: Phase 3c の結果（残置 / 返信）が実際の投稿と合っているかを、`gh api` で取り直して確かめる
 
 Fix any issues immediately (update or delete+recreate).
