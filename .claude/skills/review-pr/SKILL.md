@@ -1204,7 +1204,7 @@ Branch based on Phase 3e gate ②.
 
 Execution order within Phase 4a:
 
-1. **First**: pre-post SHA drift check (Step 0 below). head が動いていたら、返信を1件も出す前に Phase 3 と 4a-build をやり直す。
+1. **First**: pre-post SHA drift check (Step 0 below). head が動いていたら、返信を1件も出す前に Phase 2（レビューと cross-review）から Phase 3、4a-build までをやり直す。
 2. **Then**: 過去の投稿との照合（Phase 3c）の結果を反映する。残置は何もしない。返信は新しいスレッドを作る前に出す。
 3. **Then**: per-comment build → post, in catalog order: MUST → SHOULD → SUGGEST → Q → IMO → NITS, plus reply-reserved entries to bot threads.
 
@@ -1476,7 +1476,7 @@ gh pr view <PR_NUMBER> --repo <OWNER/REPO> --json headRefOid
 ```
 
 Compare against the `headRefOid` captured in Phase 1. If different: the PR head moved while we were
-building comments, so re-fetch the diff, re-run Phase 3 + 4a-build against it, and report in one
+building comments, so re-fetch the diff, re-run Phase 2 (the review and the cross-review) through Phase 3 and 4a-build against it, and report in one
 line — `head が <old>→<new> に動いたので作り直した`. Stop and report only when the new diff no longer
 contains the file the finding points at.
 
@@ -1514,7 +1514,7 @@ head が動いてやり直す時は、取り直した新しい `headRefOid` を�
    公開リポジトリで Devin Review か CodeRabbit の未解決スレッドが残る時は、「未解決 N 件。解決するまでマージしない。」の1行も足す（件数は投稿の直前に取り直す）。
    根拠の2行を省いた、画像だけの Approve は出さない。直してほしい事は inline comment か
    別の issue に書き、Approve の本文には書かない。
-3. **Post**: 先に Phase 4a の Step 0（head の SHA 確認）を行い、head が動いていたら Approve を出さず Phase 3 からやり直す。そのうえで `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE`, `commit_id: <Phase 1 で読んだ head の SHA>` and `body: <approve_body>`（`commit_id` を省くと GitHub は最新の commit に付けるため、読んでいない commit への承認になり得る）. SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。投稿者と PR 作者が同じ時、または `APPROVE` が使えない時は `COMMENT`。
+3. **Post**: 先に Phase 4a の Step 0（head の SHA 確認）を行い、head が動いていたら Approve を出さず Phase 2 からやり直し、新しく読んだ head の SHA を以後の基準にする。そのうえで `POST /repos/<O>/<R>/pulls/<N>/reviews` with `event: APPROVE`, `commit_id: <Phase 1 で読んだ head の SHA>` and `body: <approve_body>`（`commit_id` を省くと GitHub は最新の commit に付けるため、読んでいない commit への承認になり得る）. SUGGEST 以下の指摘が残っていれば、同じ呼び出しの `comments[]` に載せる。投稿者と PR 作者が同じ時、または `APPROVE` が使えない時は `COMMENT`。
 4. **Confirm**: report the PR URL and re-display the body verbatim.
 
 **Prohibited in 4b**:
