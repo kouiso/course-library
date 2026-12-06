@@ -1114,12 +1114,15 @@ Compare each finding against all existing review comments fetched in Phase 1.
 | --- | --- |
 | CodeRabbit / other bot, thread NOT resolved | Reserve as `reply` to existing thread. Reply body mentions PR author + adds the reviewer's perspective + reminds author to reply to the original bot comment |
 | CodeRabbit / other bot, thread resolved | Treat as new finding (resolved = the conversation is closed; raise fresh thread if still relevant) |
+| Human reviewer (not the posting account), thread resolved | Treat as new finding (resolved = 人が閉じた。今の head でまだ当てはまるなら新規として扱い、当てはまらなければ数えない) |
 | Human reviewer (not the posting account) | Drop the comment only. A `[MUST]`/`[SHOULD]` finding stays in the Phase 3e count (下の「drop しても判定には数える」). Record `重複により drop: <severity> <reviewer> #thread <topic>` in summary |
 | PR author's self-comment (reasoning explanation) | If parent needs to challenge → re-tag as `[Q]`. Otherwise drop |
 | The posting account's own past comment (the login from `gh api user`, taken before this phase; kouiso is just one such account) | Hand off to Phase 3c (past-posts reconciliation) — do NOT drop here |
 | Weak symbol match | Keep finding, annotate `重複候補あり: <reviewer> #thread` in summary; the AI decides in Phase 4 |
 
 **drop しても判定には数える**: 3b.5 で外すのは投稿（コメント）だけで、欠陥そのものではない。他の人の指摘と重なって drop した指摘、bot のスレッドへの返信に回した指摘のうち `[MUST]`・`[SHOULD]` は、Phase 3e の `[MUST]`・`[SHOULD]` の件数に残す。他の人がもう書いた must が直っていないのに、自分の投稿から消えたせいで Approve になる、という経路を作らないため。数えないのは、指摘が今の head で当てはまらないと確かめた時（直った・行が消えた）だけ。
+
+確かめ方: drop・返信に回す・残置のどれかに決めた時点で、親が1回、対象の行が今の `headRefOid` の diff に残っているかを読む。残っていれば件数に数え、消えていれば数えない。結果は Phase 3d の「うち判定に数える」の数に反映する。
 
 **Multi-file finding**: if one finding logically applies to multiple files, prefer keeping it as a single conceptual finding but post N threads (one per file, one line range each, cross-referencing the others by URL). Do NOT post a thread on file A that mentions file B's lines — GitHub line resolution requires the comment be on the actual line.
 
