@@ -478,7 +478,8 @@ Recurse into spec references until **no new URL or path appears**. Targets:
 
 Recurse depth ≥ 2 levels. Stop only when a full pass yields zero new URLs / paths.
 
-取得したものは1行ずつ `~/.claude/state/review-pr/<owner>__<repo>__<num>.fetched` へ append する。
+保存先は `artifacts/review-pr/`（無ければ作る。artifacts はこのリポジトリの検証物置き場）とし、
+取得したものは1行ずつ `<owner>__<repo>__<num>.fetched` へ append する。
 参照側の一覧（PR本文・linked issue から拾った `#N` / Notion / Figma の URL）は同じ場所に
 `.refs` として置く。取得漏れは `.refs` と `.fetched` の差分で見る。
 
@@ -639,7 +640,7 @@ Detection: any review finding was stated before this script's output appeared = 
 Detection: a coverage table appears in the output but no invocation of the script precedes it = VIOLATION.
 
 Origin: 2026-08-09 kouiso 「さいきてきにみてくれなくてコレやり直し実はさん回目なんですけど」。
-example-org/example-web#3193 で3セッション連続、Phase 1a の再帰を途中で止めたまま指摘を出し、
+別リポジトリのPR で3セッション連続、Phase 1a の再帰を途中で止めたまま指摘を出し、
 指摘されてから「考慮漏れでした」と後追いした。Phase 1a/1b はどちらも「手で書く宣言」やったので、
 省いても何も検知されんかった。
 
@@ -691,15 +692,12 @@ Trial order:
 1. **Enumerate the connected tools for that resource type FIRST, then try them all.** Run
    `ToolSearch` with the resource name (`figma`, `notion`, `slack`, `drive`) and count the servers
    it returns. Several distinct MCP servers can reach one vendor and they carry SEPARATE
-   credentials — Figma alone is reachable via `mcp__figma__*`, `mcp__figdiff__*`
-   (`inspect_node` / `list_figma_frames`, its own `FIGMA_TOKEN`), and `mcp__claude_ai_Figma__*`.
-   One server's 403 says nothing about the others. The names in this file are an example list,
-   never the ledger: the ledger is what `ToolSearch` returns in THIS session.
-1b. **Figma は MCP が落ちとっても REST で取れる。** トークンの置き場は3つ: `~/.figdiff/credentials.json`
-   （figdiff サーバの資格情報。2026-09-14 に有効やった）/ 1Password の `Figma` アイテム（2 vault）/
-   `.mcp.json` の `FIGMA_API_KEY`（2026-09-14 時点で 403）。`X-Figma-Token` ヘッダで
+   credentials. One server's 403 says nothing about the others. The names in this file are an
+   example list, never the ledger: the ledger is what `ToolSearch` returns in THIS session.
+1b. **Figma は MCP が落ちとっても REST で取れる。** トークンは 1Password の `Figma` アイテム、
+   またはこのセッションへ渡された Figma のトークンを使う。`X-Figma-Token` ヘッダで
    `GET /v1/files/<key>/nodes?ids=<node>` と `GET /v1/images/<key>?ids=<node>&format=png` を叩く。
-   「MCP が繋がらん」「保存済みキーが 403」で止めるのは、この3つを試してへん限り VIOLATION。
+   「MCP が繋がらん」「保存済みキーが 403」で止めるのは、使える経路を全部試してへん限り VIOLATION。
 2. URL format variations: re-parse URL, extract ID differently, try canonical form
 3. `mcp__playwright__browser_navigate` for public pages, `gh api` for GitHub-hosted assets
 4. `gh api` / `gh search code` for content embedded in repos
@@ -710,9 +708,9 @@ Each PR's URL is attempted independently. If one PR's URL is stuck, move on to o
 Detection: 「取得できへん」と報告した AND その資源種別について `ToolSearch` の全件列挙が無い = VIOLATION。
 Detection: 1つのMCPサーバの 403/401 を、そのベンダー全体が取得不能である根拠に使った = VIOLATION。
 
-Origin: 2026-08-27 — example-web#3539 のレビューで `mcp__figma__*` が 403、1Password CLI が
+Origin: 2026-08-27 — 別リポジトリのPR のレビューで `mcp__figma__*` が 403、1Password CLI が
 Service Account Deleted やったのを見て「Figma は取得不能」と報告した。同じセッションに
-`mcp__figdiff__*` が別トークン付きで繋がっており、`inspect_node` で一発で取れた。
+別の Figma 到達経路が別トークン付きで繋がっており、`inspect_node` で一発で取れた。
 kouiso「FIgmaはあんたさすがにとれないの？」「figma のmcpつながってるんだからそれはいけるでしょ」。
 「未着手の道があれば VIOLATION」の規則は既に在ったが、この trial order の例示リストを台帳として読んだせいで流れの外に落ちとった。
 
@@ -742,7 +740,7 @@ Then ask kouiso (single AskUserQuestion call with these options, in plain Japane
 Detection: 取得失敗について AskUserQuestion を出した AND その本文に full URL が入ってへん = VIOLATION。
 Detection: 取得失敗報告の表を出さずに AskUserQuestion へ進んだ = VIOLATION。
 
-Origin: 2026-08-24 example-org/example-web #3465/#3466/#3471。Notion 仕様書と Slack スレッドが
+Origin: 2026-08-24 別リポジトリの3本のPR。Notion 仕様書と Slack スレッドが
 ログイン壁で開けず、A/B/C/D は出したが URL を貼らんかった。kouiso 「/forge そういう時はリンクを頂戴。」
 
 **Prohibited**:
@@ -807,7 +805,7 @@ Launch one subagent per review dimension (or merged dimension pair, for Small sc
    `SBI主張` — labelled, so the subagent can tell them apart.
 
    **The PBI body alone is not the spec — its comment thread is.** Fetch every comment
-   (`gh api repos/<owner>/example-app/issues/<pbi>/comments --paginate`) and append a
+   (`gh api repos/<owner>/<repo>/issues/<pbi>/comments --paginate`) and append a
    `DECISION_LOG` to `SPEC_BASELINE`: one line per comment that decides a value, an item
    list, an ordering, a gating tier, or an out-of-scope call, as
    `<date> <author>: <decision verbatim>`. Sort ascending. **The latest decision wins over
@@ -836,7 +834,7 @@ Launch one subagent per review dimension (or merged dimension pair, for Small sc
      = VIOLATION (fetching is not using).
 
    Origin: 2026-07-31 kouiso 「レビューの時はまず先にPBIの仕様を確認しないとダメです」。
-   example-org 4PR のレビューで PBI example-app#1187 / #1843 を Phase 1 で取得済みやったのに、
+   別リポジトリの4本のPR のレビューで 別リポジトリの2件のPBI を Phase 1 で取得済みやったのに、
    subagent へ渡した仕様は実装者が書いた SBI 本文から作っており、PBI の AC と対象外
    （「メッセージの種類」を含めない・公式アカウントのみは対象外・項目構成はさがす画面と
    #914 に一致させる）が照合基準に入ってへんかった。取得と使用が別物やった。
@@ -971,7 +969,7 @@ Procedure:
      name the behavior that is wrong, not the style that differs.
 
    BECAUSE the 2a template states these and the 2d template did not, 2d was the only lane that could
-   feed out-of-scope candidates into Phase 3 — which happened on example-org/example-app-api#1523 (2026-07-27):
+   feed out-of-scope candidates into Phase 3 — which happened on 別リポジトリのPR (2026-07-27):
    a 2d NEW finding (then run on Devin) pointed at an unchanged line and consumed reviewer attention before being dropped.
 5. **Output validation**: a round counts only if the FINAL VERDICT block parses with exactly one verdict per submitted finding-id AND `NEW: <n>` equals the number of parseable same-schema NEW findings in the output. Malformed → re-prompt once with a schema reminder; still malformed → treat as transport failure (Fallback rules below), carrying forward any verdicts already obtained.
 6. **Debate loop (R2, R3)**: for each `REFUTED`, parent re-reads the actual diff lines and either concedes (drop/downgrade, record why) or rebuts with diff evidence. Re-submit ONLY contested items — but each round's prompt is self-contained: it re-references the payload files AND includes the prior round's verdict block + the parent's rebuttals (each `codex exec` run is stateless; never assume it remembers R1). R1 = initial pass; each re-submission increments R; validation re-prompts do not increment. Stop at `CONSENSUS: YES` or after R3 — surviving objections are recorded as unresolved.
@@ -1080,8 +1078,8 @@ Detection: a configuration value (a label, a base branch, a feature flag, a depl
 Detection: a finding kept `[MUST]` on a surface that is closed by default = VIOLATION.
 
 Origin: 2026-07-30 kouiso 「webはいままいぺーじや課金管理以外のきのうはつかえなかったようなきが
-します」→「私から指摘が出る時点で配慮が足りないです」。example-org/example-app-api#1483 で
-「web の男性ユーザーが解除できないぼかしを踏む」を `[MUST]` として立てたが、example-app-web は
+します」→「私から指摘が出る時点で配慮が足りないです」。別リポジトリのPR で
+「web の男性ユーザーが解除できないぼかしを踏む」を `[MUST]` として立てたが、そのwebアプリは
 `IS_CLOSING_STARTED` でサービス終了に向けて閉じる作りで、検索画面は閉鎖案内に差し替わる。
 `src/pages/search/index.tsx` と `UserCard.tsx` の存在だけを根拠にして、そのフラグを読まんかった。
 実際は広告審査のため `ENABLE_WEB_FEATURES = true` で一時的に開いとっただけで、恒久的な欠陥やなく
@@ -1199,7 +1197,7 @@ copy, layout) AND the changed screen has not been looked at on a device / dev en
 
 Detection: Approve was posted AND the diff touches rendered UI AND the screen was unseen at this head = VIOLATION.
 Detection: the review text says 「Approve を止める理由にはならん」 for an unseen UI change = VIOLATION.
-Origin: 2026-09-04 example-web#3624 — 27-line profile-metric change, screen never seen, the review said
+Origin: 2026-09-04 別リポジトリのPR — 27-line profile-metric change, screen never seen, the review said
 「Approve を止める理由にはならん」, question offered only Approve/skip. kouiso「必要ないのか
 サボったのかどっち？」「だから俺が契約終了になるんだよ。なんでてめえはおなじみすばっかりするねん」.
 
@@ -1302,7 +1300,7 @@ Detection: the post set for one PR has zero suggestion blocks AND ≥1 finding w
 Origin: 2026-07-30 kouiso 「フランクにするのと簡潔単純明快にするのと、suggestion 入れられる
 ところにはsuggestion いれるのと、インラインコメントにできないやつは基本的にはupしないのと、
 90%以下のときは保険にするって言うルール守ってなくない？」— 何度目かの同じ指摘。
-example-org 6PR の下書き9件で、9件全部が `[MUST] (BUG)` を本文頭に出し、suggestion は 1/9、
+別リポジトリの6本のPR の下書き9件で、9件全部が `[MUST] (BUG)` を本文頭に出し、suggestion は 1/9、
 リリース順の相談が2件（うち1件は PR 本文行き）混ざり、本文は断定のまま末尾に「〜と思います」を
 足す形になっとった。原因はこのファイル自身にあった。build-iii の Required format が
 `[<TAG>] (<CATEGORY>)` を**必須**にしており、rule 5 は `(CATEGORY)` だけ禁じて `[MUST]` を
@@ -1427,7 +1425,7 @@ Detection: the finding's own evidence lists more sites than the posted body does
 
 Origin: 2026-07-30 kouiso 「レビュイーはその2箇所をきっちり直した。でも同じ値を組み立てる経路は
 3箇所あって、チャット一覧の分が名指しから漏れとった。だから直らん。→ コレ最悪なので次絶対
-起きないように防いで欲しいです」。example-org/example-app-api#1483 で `isPrivate` を詰めてへん箇所を
+起きないように防いで欲しいです」。別リポジトリのPR で `isPrivate` を詰めてへん箇所を
 2つだけ名指しし、3箇所目（chat の生SQL経路）を列挙せんかった。レビュイーは名指しされた2箇所を
 直し、3箇所目が残ってレビューが1往復増えた。§2a dimension 3 の "search ALL callers" は
 指摘を**見つける**側にだけ在って、**投稿する本文**に総数を書かせる手順が無かった。
@@ -1448,7 +1446,7 @@ Detection: a comment restates a point already made in the same comment = VIOLATI
 
 Every user-facing report and chat summary about a review MUST identify each PR as
 **repo + #number + PR title** on first mention, e.g.
-`example-app-api#1483 — feat: 女性プロフィール写真の2枚目以降をポイント消費で閲覧可能にする`.
+`<repo>#1483 — feat: 女性プロフィール写真の2枚目以降をポイント消費で閲覧可能にする`.
 A bare `api#1483` or `#1483` is not enough: kouiso runs several PR reviews at once, and a number
 alone forces a lookup to remember which feature it is.
 
@@ -1581,7 +1579,7 @@ Detection: `reviewDecision` か失敗チェックを「詰まり」「ブロッ�
   AND それが必須設定であることを示してへん = VIOLATION。
 Detection: 報告で赤いけど止めてへん状態を、止める仕組みと同じ節に並べた = VIOLATION。
 
-Origin: 2026-08-25 example-org/example-web#3471。`CHANGES_REQUESTED` と赤い Vercel を
+Origin: 2026-08-25 別リポジトリのPR。`CHANGES_REQUESTED` と赤い Vercel を
 「詰まり2つ」として報告の1つの表に赤字で並べ、結論に「マージは今まだ通らん」、
 マージ可否に「いいえ」と書いた。実際は rulesets が空・保護が 404・直近の #3498 が
 CHANGES_REQUESTED のままマージ済みで、何も止めてへんかった。Phase 4c はこの時すでに
