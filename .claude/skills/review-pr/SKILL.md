@@ -640,7 +640,7 @@ Detection: any review finding was stated before this script's output appeared = 
 Detection: a coverage table appears in the output but no invocation of the script precedes it = VIOLATION.
 
 Origin: 2026-08-09 kouiso 「さいきてきにみてくれなくてコレやり直し実はさん回目なんですけど」。
-別リポジトリのPR で3セッション連続、Phase 1a の再帰を途中で止めたまま指摘を出し、
+別リポジトリのPRで3セッション連続、Phase 1a の再帰を途中で止めたまま指摘を出し、
 指摘されてから「考慮漏れでした」と後追いした。Phase 1a/1b はどちらも「手で書く宣言」やったので、
 省いても何も検知されんかった。
 
@@ -708,7 +708,7 @@ Each PR's URL is attempted independently. If one PR's URL is stuck, move on to o
 Detection: 「取得できへん」と報告した AND その資源種別について `ToolSearch` の全件列挙が無い = VIOLATION。
 Detection: 1つのMCPサーバの 403/401 を、そのベンダー全体が取得不能である根拠に使った = VIOLATION。
 
-Origin: 2026-08-27 — 別リポジトリのPR のレビューで `mcp__figma__*` が 403、1Password CLI が
+Origin: 2026-08-27 — 別リポジトリのPRのレビューで `mcp__figma__*` が 403、1Password CLI が
 Service Account Deleted やったのを見て「Figma は取得不能」と報告した。同じセッションに
 別の Figma 到達経路が別トークン付きで繋がっており、`inspect_node` で一発で取れた。
 kouiso「FIgmaはあんたさすがにとれないの？」「figma のmcpつながってるんだからそれはいけるでしょ」。
@@ -740,7 +740,7 @@ Then ask kouiso (single AskUserQuestion call with these options, in plain Japane
 Detection: 取得失敗について AskUserQuestion を出した AND その本文に full URL が入ってへん = VIOLATION。
 Detection: 取得失敗報告の表を出さずに AskUserQuestion へ進んだ = VIOLATION。
 
-Origin: 2026-08-24 別リポジトリの3本のPR。Notion 仕様書と Slack スレッドが
+Origin: 2026-08-24 別リポジトリの3件のPR。Notion 仕様書と Slack スレッドが
 ログイン壁で開けず、A/B/C/D は出したが URL を貼らんかった。kouiso 「/forge そういう時はリンクを頂戴。」
 
 **Prohibited**:
@@ -834,7 +834,7 @@ Launch one subagent per review dimension (or merged dimension pair, for Small sc
      = VIOLATION (fetching is not using).
 
    Origin: 2026-07-31 kouiso 「レビューの時はまず先にPBIの仕様を確認しないとダメです」。
-   別リポジトリの4本のPR のレビューで 別リポジトリの2件のPBI を Phase 1 で取得済みやったのに、
+   別リポジトリの4件のPRレビューで、そこにあった2件のPBIを Phase 1 で取得済みやったのに、
    subagent へ渡した仕様は実装者が書いた SBI 本文から作っており、PBI の AC と対象外
    （「メッセージの種類」を含めない・公式アカウントのみは対象外・項目構成はさがす画面と
    #914 に一致させる）が照合基準に入ってへんかった。取得と使用が別物やった。
@@ -969,7 +969,7 @@ Procedure:
      name the behavior that is wrong, not the style that differs.
 
    BECAUSE the 2a template states these and the 2d template did not, 2d was the only lane that could
-   feed out-of-scope candidates into Phase 3 — which happened on 別リポジトリのPR (2026-07-27):
+   feed out-of-scope candidates into Phase 3 — which happened on 別リポジトリのPR（2026-07-27）:
    a 2d NEW finding (then run on Devin) pointed at an unchanged line and consumed reviewer attention before being dropped.
 5. **Output validation**: a round counts only if the FINAL VERDICT block parses with exactly one verdict per submitted finding-id AND `NEW: <n>` equals the number of parseable same-schema NEW findings in the output. Malformed → re-prompt once with a schema reminder; still malformed → treat as transport failure (Fallback rules below), carrying forward any verdicts already obtained.
 6. **Debate loop (R2, R3)**: for each `REFUTED`, parent re-reads the actual diff lines and either concedes (drop/downgrade, record why) or rebuts with diff evidence. Re-submit ONLY contested items — but each round's prompt is self-contained: it re-references the payload files AND includes the prior round's verdict block + the parent's rebuttals (each `codex exec` run is stateless; never assume it remembers R1). R1 = initial pass; each re-submission increments R; validation re-prompts do not increment. Stop at `CONSENSUS: YES` or after R3 — surviving objections are recorded as unresolved.
@@ -1078,7 +1078,7 @@ Detection: a configuration value (a label, a base branch, a feature flag, a depl
 Detection: a finding kept `[MUST]` on a surface that is closed by default = VIOLATION.
 
 Origin: 2026-07-30 kouiso 「webはいままいぺーじや課金管理以外のきのうはつかえなかったようなきが
-します」→「私から指摘が出る時点で配慮が足りないです」。別リポジトリのPR で
+します」→「私から指摘が出る時点で配慮が足りないです」。別リポジトリのPRで
 「web の男性ユーザーが解除できないぼかしを踏む」を `[MUST]` として立てたが、そのwebアプリは
 `IS_CLOSING_STARTED` でサービス終了に向けて閉じる作りで、検索画面は閉鎖案内に差し替わる。
 `src/pages/search/index.tsx` と `UserCard.tsx` の存在だけを根拠にして、そのフラグを読まんかった。
@@ -1300,7 +1300,7 @@ Detection: the post set for one PR has zero suggestion blocks AND ≥1 finding w
 Origin: 2026-07-30 kouiso 「フランクにするのと簡潔単純明快にするのと、suggestion 入れられる
 ところにはsuggestion いれるのと、インラインコメントにできないやつは基本的にはupしないのと、
 90%以下のときは保険にするって言うルール守ってなくない？」— 何度目かの同じ指摘。
-別リポジトリの6本のPR の下書き9件で、9件全部が `[MUST] (BUG)` を本文頭に出し、suggestion は 1/9、
+別リポジトリの6件のPRに対する下書き9件で、9件全部が `[MUST] (BUG)` を本文頭に出し、suggestion は 1/9、
 リリース順の相談が2件（うち1件は PR 本文行き）混ざり、本文は断定のまま末尾に「〜と思います」を
 足す形になっとった。原因はこのファイル自身にあった。build-iii の Required format が
 `[<TAG>] (<CATEGORY>)` を**必須**にしており、rule 5 は `(CATEGORY)` だけ禁じて `[MUST]` を
@@ -1425,7 +1425,7 @@ Detection: the finding's own evidence lists more sites than the posted body does
 
 Origin: 2026-07-30 kouiso 「レビュイーはその2箇所をきっちり直した。でも同じ値を組み立てる経路は
 3箇所あって、チャット一覧の分が名指しから漏れとった。だから直らん。→ コレ最悪なので次絶対
-起きないように防いで欲しいです」。別リポジトリのPR で `isPrivate` を詰めてへん箇所を
+起きないように防いで欲しいです」。別リポジトリのPRで `isPrivate` を詰めてへん箇所を
 2つだけ名指しし、3箇所目（chat の生SQL経路）を列挙せんかった。レビュイーは名指しされた2箇所を
 直し、3箇所目が残ってレビューが1往復増えた。§2a dimension 3 の "search ALL callers" は
 指摘を**見つける**側にだけ在って、**投稿する本文**に総数を書かせる手順が無かった。
