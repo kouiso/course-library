@@ -941,7 +941,7 @@ Gate requirements:
 
 #### 2d — Codex adversarial cross-review (Claude subagent fallback) (mandatory — ALL scales, including Trivial)
 
-公開リポジトリでも、この 2d は省略しない。公開リポジトリでは、Devin Review と CodeRabbit の指摘は、Phase 2 の候補と同じ扱いで読み、この 2d の相互確認にかける。Devin Review は入力であって、2d を走らせる engine でも、2d の代わりでもない。公開リポジトリでは、この2者のスレッドだけは、Phase 1 の取得結果を使い回さず、2d の手順 3 の前に `gh api graphql` の query（mutation は使わない）で `reviewThreads` を取り直して読む。数える対象は、head を問わず isResolved=false の全スレッドで、isOutdated のものは別に数を書く。公開リポジトリで Devin Review が実行中か未実施なら、手元にある分で 2d を回し、レビュー本文に「未完了」と書く。2d で取り直したスレッドは、3b.5 の照合の対象に入れる。Phase 3 に入った後に届いた指摘は、3a からトリアージし直す。Devin Review と CodeRabbit の指摘は Phase 3e の W に数えない（W は 2d の異議だけ）。2d の出力行は `Cross-review @<sha>` か `Cross-review unavailable:` のままで、`Cross-review skipped` の行は作らない。
+公開リポジトリでも、この 2d は省略しない。公開リポジトリでは、Devin Review と CodeRabbit の指摘は、Phase 2 の候補と同じ扱いで読み、この 2d の相互確認にかける。Devin Review は入力であって、2d を走らせる engine でも、2d の代わりでもない。公開リポジトリでは、人間・bot を問わず全レビュースレッドを、Phase 1 の取得結果を使い回さず、2d の手順 3 の前に `gh api graphql` の query（mutation は使わない）で `reviewThreads` を取り直して読む。REST の review-comments には `isResolved` が無いので、人間のスレッドが resolved かは必ずこの GraphQL の結果で決める。数える対象は、head を問わず isResolved=false の全スレッドで、isOutdated のものは別に数を書く。公開リポジトリで Devin Review が実行中か未実施なら、手元にある分で 2d を回し、レビュー本文に「未完了」と書く。2d で取り直したスレッドは、3b.5 の照合の対象に入れる。Phase 3 に入った後に届いた指摘は、3a からトリアージし直す。Devin Review と CodeRabbit の指摘は Phase 3e の W に数えない（W は 2d の異議だけ）。2d の出力行は `Cross-review @<sha>` か `Cross-review unavailable:` のままで、`Cross-review skipped` の行は作らない。
 
 After the unified Coverage Matrix exists (2c for Small/Medium/Large; the parent's directly-produced matrix for Trivial), cross-examine the candidate findings with Codex (a second, independent engine) BEFORE Phase 3 triage; if Codex is unavailable, a fresh read-only Claude subagent that has not seen this review runs the same rounds. Purpose: (1) refute Claude-side false positives, (2) surface misses that Claude's systematic blind spots hide. Never Devin or Grok as the cross-review engine (reading Devin Review findings as input, described in the paragraph above, is a separate matter) (kouiso 2026-11-10: 「devinは点検であんまりやくにたたないから君たちのチームで動いたほうがいいよ」「1でありつつclaudeかcodex」).
 
@@ -1100,7 +1100,7 @@ Origin: 2026-07-30 kouiso 「webはいままいぺーじや課金管理以外の
 
 Compare each finding against all existing review comments fetched in Phase 1.
 
-公開リポジトリでは、2d で取り直した Devin Review と CodeRabbit のスレッドとも照合する（Phase 1 の取得分だけを見ると、同じ指摘が新しいスレッドとして重複投稿される）。
+公開リポジトリでは、2d で取り直した全レビュースレッド（人間・Devin Review・CodeRabbit）とも照合する（Phase 1 の REST 取得分には `isResolved` が無いので、それだけを見ると、resolved な人間スレッドを未解決と誤り、同じ指摘が新しいスレッドとして重複投稿される）。
 
 **Match criterion (AI-runnable, all three must hold)**:
 
