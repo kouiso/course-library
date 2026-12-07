@@ -2,7 +2,7 @@
 # Phase 1b の分母を機械で出す。Coverage Report の ✅/❌ を手で埋める前に必ずこれを走らせる。
 #
 # なぜ script か: Phase 1b は 2026-08-10 に散文で追記され、同じ日のうちに同じ形で破られた
-# (#3193 → #3317/#3320)。散文の義務は「読んだつもり」を止められへん。止まるのは、
+# （同じ日に繰り返された取得漏れ）。散文の義務は「読んだつもり」を止められへん。止まるのは、
 # 読むべきものの総数が先に数字で出とる時だけ。numerator (どれだけ読んだか) は Claude が埋める。
 # denominator (何件あるか) はここが出す。
 #
@@ -45,7 +45,7 @@ for PR in "$@"; do
   # 紐づく Issue の集合 = closingIssuesReferences ∪ PR本文の Closes/Refs/#NNNN/issue URL。
   # closingIssuesReferences だけでは足りん: base が別PRやと GitHub が Closes を紐付けへんし、
   # 「Refs: <親Issue>」は最初から紐付け対象やない。2026-08-10 に落としたのはこの2つ
-  # (example-site#17954 = Refs だけ / example-site#20983 = base が別PRで未紐付け)。
+  # （Refs だけの Issue / base が別PRで未紐付けの Issue）。
   { printf '%s' "$meta" | jq -r '.closingIssuesReferences[]? | "\(.repository.owner.login)/\(.repository.name) \(.number)"'
     printf '%s' "$body" \
       | grep -oE '(https?://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issues/[0-9]+|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+)' \
