@@ -1057,7 +1057,7 @@ Before the finding keeps its severity, confirm that assertion. "The file exists"
 | gated by plan, gender, or role | the guard at the top of the component |
 | the operation does not exist | the mutation/query the flow needs is absent from the client's generated ops |
 
-Read the flag's **value**, not only its name. A flag named `ENABLE_WEB_FEATURES` proves nothing
+Read the flag's **value**, not only its name. A flag named `ENABLE_FEATURE_X` proves nothing
 until you have read `= true` or `= false` and any expression wrapping it.
 
 Then set severity by what you found:
@@ -1080,9 +1080,9 @@ Detection: a finding kept `[MUST]` on a surface that is closed by default = VIOL
 Origin: 2026-07-30 kouiso 「webはいままいぺーじや課金管理以外のきのうはつかえなかったようなきが
 します」→「私から指摘が出る時点で配慮が足りないです」。別リポジトリのPRで
 「web の男性ユーザーが解除できないぼかしを踏む」を `[MUST]` として立てたが、そのwebアプリは
-`IS_CLOSING_STARTED` でサービス終了に向けて閉じる作りで、検索画面は閉鎖案内に差し替わる。
-`src/pages/search/index.tsx` と `UserCard.tsx` の存在だけを根拠にして、そのフラグを読まんかった。
-実際は広告審査のため `ENABLE_WEB_FEATURES = true` で一時的に開いとっただけで、恒久的な欠陥やなく
+終了フラグでサービス終了に向けて閉じる作りで、検索画面は閉鎖案内に差し替わる。
+画面側のファイルがあることだけを根拠にして、そのフラグを読まんかった。
+実際は広告審査のため機能フラグで一時的に開いとっただけで、恒久的な欠陥やなく
 リリースのタイミングの話やった。指摘の重さを1段間違え、kouiso に訂正させた。
 
 #### Phase 3b — Context modifier
