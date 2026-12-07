@@ -125,7 +125,7 @@ Detection: このスクリプトの出力より前にレビュー所見を1件�
 Detection: coverage の表が出てきたのに、その前にスクリプト実行が無い = VIOLATION。
 
 Origin: 2026-08-10 kouiso 「情報を再帰的に取ってきてからレビューするというルールを
-なかなか守ってくれません」。工程は review-pr.md にあったが、スラッシュ起動でしか
+なかなか守ってくれません」。工程は以前の review 手順ファイルにあったが、スラッシュ起動でしか
 読み込まれず、自然文依頼では視界に入っていなかった。hook で注入する案は
 「全ターンに税を払う」ため却下し、PRレビューで必ず起動するこの skill に載せた。
 
@@ -433,7 +433,7 @@ The pair becomes a single bundle. Merge order decision goes to kouiso (typically
 
 **Detection criterion (mechanical)**: for a candidate PR's author, `gh pr list --author <X> --state open` was not run against every repo the owner query returned, before scope confirmation → violation.
 
-**Why**: 2026-05-24 incident — native#1494 / #1546 merged but api#1127 / #930 (same author, same branch) ignored. Half-deployment risk.
+**Why**: 2026-05-24 incident — 片方のリポジトリの2件をマージ済みにしながら、同じ作者・同じ branch のもう片方の2件を見落とした。Half-deployment risk.
 
 ### Phase 1: Gather PR Context
 
@@ -561,8 +561,8 @@ Origin: 2026-08-25 — レビュー中に自分の判断で2本のコミット�
 例: `invalidate = 再取得の号令。データが届くのはその後` / `楽観更新 = 通信の返事を待たずに先に画面を変える`。
 
 **読み手は今日この案件に入ったエンジニア。** ファイル名を出す時は何をする所か1句添える
-（`useSwipePostStream.ts`（横スワイプで次の投稿を出す時の一時保管））。番号だけの参照は禁止で、
-`#21096`（プレイリストのリクエストを5分キャッシュで削った対応）のように毎回中身を添える。
+（例: 投稿 stream の一時保管をするファイルなら「横スワイプで次の投稿を出す時の一時保管」と添える）。番号だけの参照は禁止で、
+`#N`（プレイリストのリクエストを5分キャッシュで削った対応）のように毎回中身を添える。
 
 Detection: a finding has no one-line gloss for its technical terms = VIOLATION。
 Detection: an issue or PR number appears with no gloss of what it is = VIOLATION。
@@ -670,14 +670,14 @@ Detection: approve / merge / 指摘の有無 の結論が kouiso に届いた AN
 先に出てへん = VIOLATION。
 Detection: kouiso が結論の後に「仕様は見た？」「PBIは？」と聞く必要があった = VIOLATION。
 
-Origin: 2026-08-10 kouiso 「いいえみてへんですじゃないだろ。」(#3193) → 同日 kouiso
-「私の意図をちゃんと正確に汲み取らず自分ファーストな動きが多い」(#3317/#3320)。
+Origin: 2026-08-10 kouiso 「いいえみてへんですじゃないだろ。」→ 同日 kouiso
+「私の意図をちゃんと正確に汲み取らず自分ファーストな動きが多い」。
 1回目の修正はこの位置への**散文追記**やった。それが同じ日のうちに同じ形で破られた
 (結論を2回出し、kouiso に「全部見たか」と聞かれて初めて Issue コメント・Figma・Slack の
 未取得を白状した)。散文の義務は「読んだつもり」を止められへん。止まるのは、読むべきものの
 総数が先に**数字で**出とる時だけ。だから2回目の修正は文章やのうてスクリプトにした。
-手で数えた時に落ちたのは example-site#17954(Refsのみで未紐付け・コメント2件に決定ログ)、
-example-site#20983(baseが別PRで未紐付け)、example-site#19344(親のブロッカー・コメント2件)、Figma2枚、Slack1本。
+手で数えた時に落ちたのは Refsのみで未紐付けのPR（コメント2件に決定ログ）、
+baseが別PRで未紐付けのPR、親のブロッカーを持つPR（コメント2件）、Figma2枚、Slack1本。
 
 ### Phase 1.5: External Resource Fetch Gate (Mandatory before Phase 2)
 
@@ -837,7 +837,7 @@ Launch one subagent per review dimension (or merged dimension pair, for Small sc
    別リポジトリの4件のPRレビューで、そこにあった2件のPBIを Phase 1 で取得済みやったのに、
    subagent へ渡した仕様は実装者が書いた SBI 本文から作っており、PBI の AC と対象外
    （「メッセージの種類」を含めない・公式アカウントのみは対象外・項目構成はさがす画面と
-   #914 に一致させる）が照合基準に入ってへんかった。取得と使用が別物やった。
+   既存の仕様に一致させる）が照合基準に入ってへんかった。取得と使用が別物やった。
 
 Then invoke:
 
@@ -1446,8 +1446,8 @@ Detection: a comment restates a point already made in the same comment = VIOLATI
 
 Every user-facing report and chat summary about a review MUST identify each PR as
 **repo + #number + PR title** on first mention, e.g.
-`<repo>#1483 — feat: 女性プロフィール写真の2枚目以降をポイント消費で閲覧可能にする`.
-A bare `api#1483` or `#1483` is not enough: kouiso runs several PR reviews at once, and a number
+`<repo>#<num> — feat: 対象の機能名`.
+A bare `api#<num>` or `#<num>` is not enough: kouiso runs several PR reviews at once, and a number
 alone forces a lookup to remember which feature it is.
 
 Fetch the titles with `gh pr view <n> --repo <owner>/<repo> --json number,title` in Phase 1 and
@@ -1581,7 +1581,7 @@ Detection: 報告で赤いけど止めてへん状態を、止める仕組みと
 
 Origin: 2026-08-25 別リポジトリのPR。`CHANGES_REQUESTED` と赤い Vercel を
 「詰まり2つ」として報告の1つの表に赤字で並べ、結論に「マージは今まだ通らん」、
-マージ可否に「いいえ」と書いた。実際は rulesets が空・保護が 404・直近の #3498 が
+マージ可否に「いいえ」と書いた。実際は rulesets が空・保護が 404・直近のPRが
 CHANGES_REQUESTED のままマージ済みで、何も止めてへんかった。Phase 4c はこの時すでに
 存在して「フラグやのうて現物」と書いてあり、スレッドの解消判定には当てたのに
 `reviewDecision` とチェックには当てんかった。条文が無かったんやのうて、適用範囲が
