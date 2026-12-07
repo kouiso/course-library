@@ -23,7 +23,7 @@ argument-hint: "<PR番号またはURL>"
 
 ### 配布（このリポジトリに置く）
 
-- 正本はこのリポジトリの `.claude/skills/review-pr/`（または `.agents/skills/review-pr/`）。直す時はこのリポジトリの PR で直す。
+- 正本はこのリポジトリの `.claude/skills/review-pr/`。直す時はこのリポジトリの PR で直す。
 - Codex へ渡す時は、「## 投稿」の節を prompt に**そのまま貼る**（レビューは Devin へ渡さん、kouiso 2026-11-10）。
   Codex は `.claude/skills/` を自動で読まんので、貼らんと投稿の決まりが効かん。
   貼る範囲は「## 投稿」から「### 配布」の直前まで。
