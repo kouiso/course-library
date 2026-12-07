@@ -18,7 +18,12 @@ set -uo pipefail
 
 REPO="${1:?usage: spec-fetch-coverage.sh <owner>/<repo> <pr-number> [outdir]}"
 PR="${2:?missing pr number}"
-OUT="${3:-${TMPDIR:-/tmp}/specfetch-${REPO//\//-}-$PR}"
+if [ "$#" -ge 3 ]; then
+  OUT="$3"
+else
+  ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+  OUT="$ROOT/artifacts/review-pr/specfetch-${REPO//\//-}-$PR"
+fi
 mkdir -p "$OUT"
 
 OWNER="${REPO%%/*}"
