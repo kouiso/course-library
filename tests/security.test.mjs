@@ -204,6 +204,12 @@ test('the Task-App phrase unlocks only Task-App with its Day 1 rename guidance a
   assert.equal(dl.headers.get('Content-Disposition'), `attachment; filename="task-app-curriculum-v${taskAppRelease.version}.zip"`);
   assert.ok((await dl.arrayBuffer()).byteLength > 0);
 });
+test('Task-App の教材説明は typecheck/ の同梱と src/・prisma/ の非同梱を明記する', async () => {
+  const source = stripTypeScriptTypes(await readFile(new URL('../src/manifest.ts', import.meta.url), 'utf8'));
+  const { taskAppRelease } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+  assert.match(taskAppRelease.verification.materials, /typecheck\//);
+  assert.match(taskAppRelease.verification.materials, /src\/ や prisma\/ は含みません。/);
+});
 test('buyers read product wording in the library hero and the product footer; entry, header and footer are neutral', async () => {
   const entry = await (await req('/')).text();
   // 入口の文言は、ギフトと商品のどちらの人にも当てはまる言い方だけにする。
