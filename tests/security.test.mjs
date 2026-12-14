@@ -223,7 +223,7 @@ test('buyers read product wording in the library hero and the product footer; en
   assert.match(hero, /<div class="eyebrow">YOUR LIBRARY<\/div><h1>ご購入の教材を、<br>手元に。<\/h1>/); assert.match(library, /<title>教材一覧 \|/);
   // The locked survey gift card carries no survey description for buyers.
   assert.ok(!library.includes('アンケートにお答えいただいた方への無料プレゼントです。'), 'locked gift description');
-  assert.match(library, /<h2>TypeScript教材<\/h2><div class="course-meta">/);
+  assert.ok(!library.includes('TypeScript教材') && !library.includes('回答者限定プレゼント'), 'buyer catalogue lists no survey gift');
   // The product page footer shows the product version, never the gift version, and no respondent-only header.
   const footer = /<footer>[\s\S]*?<\/footer>/.exec(product)[0];
   assert.ok(footer.startsWith(`<footer>教材ライブラリ · ${productVersion}<br>`), footer); assert.ok(!footer.includes(version), 'gift version in product footer');
@@ -726,14 +726,17 @@ test('unopenable catalogue cards read as locked and openable collections sort fi
     assert.match(forGiftCards[i], new RegExp(`<a class="course-action secondary" href="/courses/${id}">合言葉を入力する`), id);
   }
   assert.doesNotMatch(forGift, /合言葉が必要です <span/);
+  // 案 B: 販売ページの URL を持つ商品だけ「詳しく見る」を出す。URL の無い商品には出さない。
+  assert.match(forGiftCards[2], /<a class="course-action" href="https:\/\/programming-life\.net\/typescript-program\/" target="_blank" rel="noopener noreferrer">詳しく見る /);
+  assert.doesNotMatch(forGiftCards[1], /詳しく見る/); assert.doesNotMatch(forGiftCards[0], /詳しく見る/);
   const { cookie: buyer } = await loginAttempt(productPhrase);
   const forBuyer = await (await req('/library', { headers: { Cookie: buyer } })).text();
-  // 購入者には商品の欄が先で、開けないギフトのカードが後に来る。
-  assert.ok(forBuyer.indexOf('<h2>教材（販売）</h2>') < forBuyer.indexOf('<h2>回答者限定プレゼント</h2>'), 'product section first for the buyer');
+  assert.ok(forBuyer.includes('<h2>教材（販売）</h2>'), 'product section for the buyer');
   const forBuyerCards = cards(forBuyer);
   assert.match(forBuyerCards[0], /<article class="course-card">/); assert.match(forBuyerCards[0], /href="\/courses\/redmine-clone"/);
-  assert.match(forBuyerCards.at(-1), /<span class="badge locked">合言葉が必要<\/span>/);
-  assert.match(forBuyerCards.at(-1), /<a class="course-action secondary" href="\/courses\/typescript">合言葉を入力する/);
+  // 購入者には受け取れないアンケートのお礼を出さない（案 B）。
+  assert.ok(!forBuyer.includes('<h2>回答者限定プレゼント</h2>') && !forBuyer.includes('/courses/typescript'), 'no gift for the buyer');
+  assert.doesNotMatch(forBuyer, /詳しく見る/);
   const css = await (await req('/style.css')).text();
   assert.match(css, /\.course-card\.locked \.course-cover\{background:var\(--pale\)/);
   assert.match(css, /\.badge\.locked\{background:var\(--paper\)/);
