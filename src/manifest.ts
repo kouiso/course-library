@@ -53,7 +53,7 @@ export const taskAppRelease = {
   prefix: 'releases/task-app/1.4.1/',
   verification: {
     delivery: 'ローカルの Worker で、この版の置き場から ZIP を版入りの名前で配布できることを検査で確かめています。',
-    materials: 'Day1 で scaffold-from-scratch.sh が土台を組み立てるためのファイルだけの配布 ZIP です。完成したアプリの src/ や prisma/ は含みません。',
+    materials: 'Day 1 で写経用の土台を組み立てる scaffold-from-scratch.sh と、土台に使うひな形のファイル（scripts/）、型検査の道具（typecheck/）、パッチ（patches/）、対応環境の文書（doc/）を収めた配布 ZIP です。完成したアプリの src/ や prisma/ は含みません。',
     platforms: 'Windows と macOS の実機での実走は未検証です。',
   },
 } as const;
