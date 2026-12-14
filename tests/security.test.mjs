@@ -736,7 +736,8 @@ test('unopenable catalogue cards read as locked and openable collections sort fi
   assert.match(forBuyerCards[0], /<article class="course-card">/); assert.match(forBuyerCards[0], /href="\/courses\/redmine-clone"/);
   // 購入者には受け取れないアンケートのお礼を出さない（案 B）。
   assert.ok(!forBuyer.includes('<h2>回答者限定プレゼント</h2>') && !forBuyer.includes('/courses/typescript'), 'no gift for the buyer');
-  assert.doesNotMatch(forBuyer, /詳しく見る/);
+  // 開けていない商品には、購入者にも販売ページへの案内を出す。開けた商品には出さない。
+  assert.doesNotMatch(forBuyerCards[0], /詳しく見る/); assert.match(forBuyerCards[1], /詳しく見る/);
   const css = await (await req('/style.css')).text();
   assert.match(css, /\.course-card\.locked \.course-cover\{background:var\(--pale\)/);
   assert.match(css, /\.badge\.locked\{background:var\(--paper\)/);
