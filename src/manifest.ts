@@ -47,10 +47,10 @@ export const taskAppPolicy = {
 };
 export const taskAppRelease = {
   schemaVersion: 1,
-  version: '1.4.1',
-  date: '2026-12-13',
+  version: '1.4.2',
+  date: '2026-12-14',
   synthetic: false,
-  prefix: 'releases/task-app/1.4.1/',
+  prefix: 'releases/task-app/1.4.2/',
   verification: {
     delivery: 'ローカルの Worker で、この版の置き場から ZIP を版入りの名前で配布できることを検査で確かめています。',
     materials: 'Day 1 で写経用の土台を組み立てる scaffold-from-scratch.sh と、土台に使うひな形のファイル（scripts/）、型検査の道具（typecheck/）、パッチ（patches/）、対応環境の文書（doc/）を収めた配布 ZIP です。完成したアプリの src/ や prisma/ は含みません。',
