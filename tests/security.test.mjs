@@ -195,6 +195,10 @@ test('the Task-App phrase unlocks only Task-App with its Day 1 rename guidance a
   assert.match(html, /写経用の土台（scaffold）一式/);
   assert.ok(html.includes(`task-app-curriculum-v${taskAppRelease.version}.zip`));
   assert.match(html, /Day 1 の手順は <code>task-app-curriculum-v1\.1\.zip<\/code> という名前で書かれています。保存したファイルの名前を <code>task-app-curriculum-v1\.1\.zip<\/code> に変えてから、Day 1 の手順どおりに進めてください。/);
+  const verification = /<ul class="verification">([\s\S]*?)<\/ul>/.exec(html)?.[1] ?? '';
+  const items = [...verification.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(m => m[1]);
+  const escapeHtml = s => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+  assert.deepEqual(items, [taskAppRelease.verification.materials, taskAppRelease.verification.delivery, taskAppRelease.verification.platforms].map(escapeHtml));
   assert.equal((await req('/courses/redmine-clone', { headers: { Cookie: cookie } })).status, 403);
   assert.equal((await req('/download/redmine-clone/source-zip', { headers: { Cookie: cookie } })).status, 404);
   assert.equal((await req('/courses/typescript', { headers: { Cookie: cookie } })).status, 403);
