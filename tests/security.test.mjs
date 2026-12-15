@@ -26,9 +26,14 @@ async function loginAttempt(phrase = localPhrase, options = {}) {
   const res = await req('/login', { method: 'POST', headers: { Origin: origin, 'CF-Connecting-IP': `192.0.2.${++ip}`, Cookie: cookie, ...options.headers }, body: new URLSearchParams({ csrf, phrase, ...options.form }) });
   return { res, cookie: headerCookie(res, 'local_course_session'), csrf };
 }
-function signed(purpose, iat, exp) {
-  const body = Buffer.from(JSON.stringify({ purpose, iat, exp, nonce: '00000000-0000-4000-a000-000000000000' })).toString('base64url');
+function signed(purpose, iat, exp, extra = {}) {
+  const body = Buffer.from(JSON.stringify({ purpose, iat, exp, nonce: '00000000-0000-4000-a000-000000000000', ...extra })).toString('base64url');
   return `${body}.${createHmac('sha256', secret).update(body).digest('base64url')}`;
+}
+function sessionCookie(unlocked, giftLevel) {
+  const now = Math.floor(Date.now() / 1000);
+  const extra = giftLevel ? { unlocked, giftLevel } : { unlocked };
+  return `local_course_session=${signed('session', now, now + 100, extra)}`;
 }
 function noCache(res) {
   assert.match(res.headers.get('Cache-Control'), /private.*no-store/);
@@ -223,7 +228,7 @@ test('buyers read product wording in the library hero and the product footer; en
   assert.match(hero, /<div class="eyebrow">YOUR LIBRARY<\/div><h1>ご購入の教材を、<br>手元に。<\/h1>/); assert.match(library, /<title>教材一覧 \|/);
   // The locked survey gift card carries no survey description for buyers.
   assert.ok(!library.includes('アンケートにお答えいただいた方への無料プレゼントです。'), 'locked gift description');
-  assert.ok(!library.includes('TypeScript教材') && !library.includes('回答者限定プレゼント'), 'buyer catalogue lists no survey gift');
+  assert.ok(!library.includes('/courses/typescript') && !library.includes('回答者限定プレゼント'), 'buyer catalogue lists no survey gift');
   // The product page footer shows the product version, never the gift version, and no respondent-only header.
   const footer = /<footer>[\s\S]*?<\/footer>/.exec(product)[0];
   assert.ok(footer.startsWith(`<footer>教材ライブラリ · ${productVersion}<br>`), footer); assert.ok(!footer.includes(version), 'gift version in product footer');
@@ -738,6 +743,15 @@ test('unopenable catalogue cards read as locked and openable collections sort fi
   assert.ok(!forBuyer.includes('<h2>回答者限定プレゼント</h2>') && !forBuyer.includes('/courses/typescript'), 'no gift for the buyer');
   // 開けていない商品には、購入者にも販売ページへの案内を出す。開けた商品には出さない。
   assert.doesNotMatch(forBuyerCards[0], /詳しく見る/); assert.match(forBuyerCards[1], /詳しく見る/);
+  // buyerOnly の境界: 商品とギフトの両方を開けた人と、何も開けていない人には、アンケートのお礼カードが残る。
+  for (const [label, cookie] of [
+    ['product and gift', sessionCookie(['typescript', 'redmine-clone'], 10)],
+    ['nothing unlocked', sessionCookie([], 0)],
+  ]) {
+    const html = await (await req('/library', { headers: { Cookie: cookie } })).text();
+    assert.ok(html.includes('<h2>回答者限定プレゼント</h2>'), label);
+    assert.ok(html.includes('/courses/typescript'), label);
+  }
   const css = await (await req('/style.css')).text();
   assert.match(css, /\.course-card\.locked \.course-cover\{background:var\(--pale\)/);
   assert.match(css, /\.badge\.locked\{background:var\(--paper\)/);
@@ -953,6 +967,27 @@ test('release policy fails closed for product mixing, wrong audiences and incomp
     Object.assign(course.approval, { myaspVerified: true, distributionApproved: true });
     assert.equal(manifest.canDistribute(course, false), true);
   } finally { Object.assign(course, original, { approval }); delete course.phraseEnv; Object.assign(manifest.giftPolicy, policy); }
+});
+test('validateManifest rejects a sales URL outside https paid products', async () => {
+  const js = stripTypeScriptTypes(await readFile(new URL('../src/manifest.ts', import.meta.url), 'utf8'));
+  const manifest = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+  const [gift, product] = manifest.collections;
+  const productSalesUrl = product.salesUrl;
+  assert.doesNotThrow(() => manifest.validateManifest());
+  try {
+    for (const salesUrl of ['javascript:alert(1)', 'http://example.com/course', 'https://example.com/a b']) {
+      product.salesUrl = salesUrl;
+      assert.throws(() => manifest.validateManifest(), /Invalid sales URL/, salesUrl);
+    }
+    product.salesUrl = 'https://example.com/course';
+    assert.doesNotThrow(() => manifest.validateManifest());
+    gift.salesUrl = 'https://example.com/course';
+    assert.throws(() => manifest.validateManifest(), /Invalid sales URL/);
+  } finally {
+    product.salesUrl = productSalesUrl;
+    delete gift.salesUrl;
+  }
+  assert.doesNotThrow(() => manifest.validateManifest());
 });
 test('gift level settings keep the names built from the gift id, and a gift id that disagrees with them does not start', async () => {
   const js = stripTypeScriptTypes(await readFile(new URL('../src/manifest.ts', import.meta.url), 'utf8'));

@@ -53,7 +53,9 @@ export function catalogue(nonce: string, local = false, unlocked: readonly strin
   // 開けられるカードを先に並べる。欄の中も欄どうしも、合言葉で開いた教材が先に来る。
   const byOpen = (a: Collection, b: Collection) => Number(unlocked.includes(b.id)) - Number(unlocked.includes(a.id));
   // 購入者（商品だけ開けた人）の一覧には、受け取れないアンケートのお礼を出さない。
-  const buyerOnly = collections.some(c => !isSurveyGift(c) && unlocked.includes(c.id)) && !collections.some(c => isSurveyGift(c) && unlocked.includes(c.id));
+  const productOpen = collections.some(c => !isSurveyGift(c) && unlocked.includes(c.id));
+  const giftOpen = collections.some(c => isSurveyGift(c) && unlocked.includes(c.id));
+  const buyerOnly = productOpen && !giftOpen;
   const gifts = buyerOnly ? [] : collections.filter(isSurveyGift).sort(byOpen);
   const products = collections.filter(c => !isSurveyGift(c)).sort(byOpen);
   // A released gift reads as the board's badge; the synthetic preview keeps its preview label so it is never taken for the real gift.
@@ -80,8 +82,6 @@ export function catalogue(nonce: string, local = false, unlocked: readonly strin
     return `<article class="course-card${open ? '' : ' locked'}"><div class="course-cover"><div class="cover-title"><span>PAID PRODUCT</span><strong>${escape(c.cover).replaceAll('\n', '<br>')}</strong></div><div class="cover-mark">${escape(c.mark)}</div></div><div class="course-body"><span class="badge${open ? '' : ' locked'}">${!open ? '商品用の合言葉が必要' : available ? collectionStatusLabel(c.status) : '配布準備中'}</span><h2>${escape(c.title)}</h2><p>${escape(c.description)}</p><div class="course-meta">${open ? (available ? `${productSummary(present[c.id] ?? { ...c, materials: c.materials.filter(m => !m.optional) })}` : '配布の準備を確認しています') : 'ご購入時にお渡しする商品用の合言葉で開きます'}</div>${!open && c.salesUrl ? `<a class="course-action" href="${escape(c.salesUrl)}" target="_blank" rel="noopener noreferrer">詳しく見る <span aria-hidden="true">↗</span></a>` : ''}<a class="course-action${open ? '' : ' secondary'}" href="/courses/${c.id}">${state} <span aria-hidden="true">↗</span></a>${c.version && open && available ? `<small class="version">${c.version}</small>` : ''}</div></article>`;
   };
   // The hero follows what the phrase opened: gift wording for gift holders, product wording for buyers only.
-  const giftOpen = gifts.some(c => unlocked.includes(c.id));
-  const productOpen = products.some(c => unlocked.includes(c.id));
   const hero = productOpen && !giftOpen
     ? { title: '教材一覧', eyebrow: 'YOUR LIBRARY', heading: 'ご購入の教材を、<br>手元に。', lead: lead('ご購入いただいた教材をお届けします。', '教材ページを開いて保存してください。') }
     : productOpen
