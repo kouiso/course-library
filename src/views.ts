@@ -52,7 +52,11 @@ export function guide(): string {
 export function catalogue(nonce: string, local = false, unlocked: readonly string[] = [], giftLevel = 0, present: Readonly<Record<string, Collection>> = {}): string {
   // 開けられるカードを先に並べる。欄の中も欄どうしも、合言葉で開いた教材が先に来る。
   const byOpen = (a: Collection, b: Collection) => Number(unlocked.includes(b.id)) - Number(unlocked.includes(a.id));
-  const gifts = collections.filter(isSurveyGift).sort(byOpen);
+  // 購入者（商品だけ開けた人）の一覧には、受け取れないアンケートのお礼を出さない。
+  const productOpen = collections.some(c => !isSurveyGift(c) && unlocked.includes(c.id));
+  const giftOpen = collections.some(c => isSurveyGift(c) && unlocked.includes(c.id));
+  const buyerOnly = productOpen && !giftOpen;
+  const gifts = buyerOnly ? [] : collections.filter(isSurveyGift).sort(byOpen);
   const products = collections.filter(c => !isSurveyGift(c)).sort(byOpen);
   // A released gift reads as the board's badge; the synthetic preview keeps its preview label so it is never taken for the real gift.
   const giftBadge = (c: Collection) => (c.release?.synthetic ? collectionStatusLabel(c.status) : '受け取れます');
@@ -75,11 +79,9 @@ export function catalogue(nonce: string, local = false, unlocked: readonly strin
     const open = unlocked.includes(c.id);
     const available = canDistributeProduct(c);
     const state = !open ? '合言葉を入力する' : available ? '教材を受け取る' : '配布準備状況を見る';
-    return `<article class="course-card${open ? '' : ' locked'}"><div class="course-cover"><div class="cover-title"><span>PAID PRODUCT</span><strong>${escape(c.cover).replaceAll('\n', '<br>')}</strong></div><div class="cover-mark">${escape(c.mark)}</div></div><div class="course-body"><span class="badge${open ? '' : ' locked'}">${!open ? '商品用の合言葉が必要' : available ? collectionStatusLabel(c.status) : '配布準備中'}</span><h2>${escape(c.title)}</h2><p>${escape(c.description)}</p><div class="course-meta">${open ? (available ? `${productSummary(present[c.id] ?? { ...c, materials: c.materials.filter(m => !m.optional) })}` : '配布の準備を確認しています') : 'ご購入時にお渡しする商品用の合言葉で開きます'}</div><a class="course-action${open ? '' : ' secondary'}" href="/courses/${c.id}">${state} <span aria-hidden="true">↗</span></a>${c.version && open && available ? `<small class="version">${c.version}</small>` : ''}</div></article>`;
+    return `<article class="course-card${open ? '' : ' locked'}"><div class="course-cover"><div class="cover-title"><span>PAID PRODUCT</span><strong>${escape(c.cover).replaceAll('\n', '<br>')}</strong></div><div class="cover-mark">${escape(c.mark)}</div></div><div class="course-body"><span class="badge${open ? '' : ' locked'}">${!open ? '商品用の合言葉が必要' : available ? collectionStatusLabel(c.status) : '配布準備中'}</span><h2>${escape(c.title)}</h2><p>${escape(c.description)}</p><div class="course-meta">${open ? (available ? `${productSummary(present[c.id] ?? { ...c, materials: c.materials.filter(m => !m.optional) })}` : '配布の準備を確認しています') : 'ご購入時にお渡しする商品用の合言葉で開きます'}</div>${!open && c.salesUrl ? `<a class="course-action" href="${escape(c.salesUrl)}" target="_blank" rel="noopener noreferrer">詳しく見る <span aria-hidden="true">↗</span></a>` : ''}<a class="course-action${open ? '' : ' secondary'}" href="/courses/${c.id}">${state} <span aria-hidden="true">↗</span></a>${c.version && open && available ? `<small class="version">${c.version}</small>` : ''}</div></article>`;
   };
   // The hero follows what the phrase opened: gift wording for gift holders, product wording for buyers only.
-  const giftOpen = gifts.some(c => unlocked.includes(c.id));
-  const productOpen = products.some(c => unlocked.includes(c.id));
   const hero = productOpen && !giftOpen
     ? { title: '教材一覧', eyebrow: 'YOUR LIBRARY', heading: 'ご購入の教材を、<br>手元に。', lead: lead('ご購入いただいた教材をお届けします。', '教材ページを開いて保存してください。') }
     : productOpen
@@ -87,7 +89,7 @@ export function catalogue(nonce: string, local = false, unlocked: readonly strin
       : { title: 'プレゼント教材', eyebrow: 'THANK YOU FOR YOUR FEEDBACK', heading: 'ご協力の感謝を、<br>次の学びに。', lead: lead('アンケートにお答えいただいた方へ。', 'TypeScript教材を無料プレゼントとしてお届けします。') };
   // 開いた教材を持つ欄を先に出す。どちらも開いていなければ今までどおりギフトが先。
   const sections = [
-    { open: giftOpen, html: `<div class="library-label"><h2>回答者限定プレゼント</h2><span>SURVEY GIFT</span></div>${gifts.map(giftCard).join('')}` },
+    { open: giftOpen, html: !gifts.length ? '' : `<div class="library-label"><h2>回答者限定プレゼント</h2><span>SURVEY GIFT</span></div>${gifts.map(giftCard).join('')}` },
     { open: productOpen, html: products.length ? `<div class="library-label"><h2>教材（販売）</h2><span>PAID PRODUCT</span></div>${products.map(productCard).join('')}` : '' },
   ].filter(s => s.html).sort((a, b) => Number(b.open) - Number(a.open));
   return page(hero.title, `<div class="catalogue-hero"><div><div class="eyebrow">${hero.eyebrow}</div><h1>${hero.heading}</h1>${hero.lead}</div><div class="hero-art" aria-hidden="true"><div class="cover-book"><div>LEARN<br>BUILD<br><b>REPEAT.</b></div><span>ONE STEP AT A TIME</span></div><div class="art-tag">一歩ずつ、自分のペースで。</div></div></div>${sections.map(s => s.html).join('')}${logout(nonce, 'ライブラリを閉じる', 'アクセスの有効期限は4時間です。')}`, 'library');

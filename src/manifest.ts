@@ -82,7 +82,7 @@ export type PhraseEnvName = Exclude<Extract<keyof Secrets, `ACCESS_PHRASE_SHA256
 // filenameHint は「保存されたファイル名を教材が手順で使う名前に変える」案内。商品ごとに
 // 教材本文が使うファイル名と日割りと、案内を付ける教材（material は Material の id）を持つ。未設定の商品には案内を出さない。
 export type FilenameHint = { filename: string; day: string; material: string };
-export type Collection = { id: string; title: string; description: string; distribution: 'survey-gift' | 'paid-product'; audience: string; status: 'preview' | 'pending' | 'published'; version: string | null; release: Release | null; approval: Approval; materials: Material[]; cover: string; mark: string; phraseEnv?: PhraseEnvName; filenameHint?: FilenameHint };
+export type Collection = { id: string; title: string; description: string; distribution: 'survey-gift' | 'paid-product'; audience: string; status: 'preview' | 'pending' | 'published'; version: string | null; release: Release | null; approval: Approval; materials: Material[]; cover: string; mark: string; phraseEnv?: PhraseEnvName; filenameHint?: FilenameHint; salesUrl?: string };
 export const exerciseChapterIds = ['01', '02', '03', '04', '05', '06', '07', '08', '10'];
 export const materials: Material[] = [
   { id: 'learning-flow', title: '学習の進め方', filename: 'typescript-learning-flow.pdf', type: 'application/pdf', group: 'intro' },
@@ -107,7 +107,7 @@ export const collections: Collection[] = [
     materials: [textbookMaterial('redmine-clone'), { id: 'source-zip', title: 'ソースコード一式（Day0 の骨格）', filename: 'redmine-clone-source.zip', type: 'application/zip', group: 'bundle' }],
   },
   {
-    id: 'task-app', title: 'Task-App教材', description: 'Next.js 15で作るタスク管理アプリ教材の配布 ZIP です。', distribution: 'paid-product', audience: 'buyers', status: 'published', version: taskAppRelease.version, release: taskAppRelease, approval: taskAppPolicy, cover: 'Build a\nNext.js app.', mark: 'TA', phraseEnv: 'ACCESS_PHRASE_SHA256_TASK_APP', filenameHint: { filename: 'task-app-curriculum-v1.1.zip', day: 'Day 1', material: 'source-zip' },
+    id: 'task-app', title: 'Task-App教材', description: 'Next.js 15で作るタスク管理アプリ教材の配布 ZIP です。', distribution: 'paid-product', audience: 'buyers', status: 'published', version: taskAppRelease.version, release: taskAppRelease, approval: taskAppPolicy, cover: 'Build a\nNext.js app.', mark: 'TA', salesUrl: 'https://programming-life.net/typescript-program/', phraseEnv: 'ACCESS_PHRASE_SHA256_TASK_APP', filenameHint: { filename: 'task-app-curriculum-v1.1.zip', day: 'Day 1', material: 'source-zip' },
     materials: [textbookMaterial('task-app'), { id: 'source-zip', title: '写経用の土台（scaffold）一式', filename: 'task-app-curriculum.zip', type: 'application/zip', group: 'bundle' }],
   },
 ];
@@ -208,6 +208,8 @@ export function validateManifest(): void {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(c.id) || (!isSurveyGift(c) && !isPaidProduct(c))) throw new Error('Not an approved collection');
     if (isPaidProduct(c) && (c.audience !== 'buyers' || c.phraseEnv !== productPhraseEnvName(c.id))) throw new Error('Invalid product collection');
     if (!isPaidProduct(c) && c.phraseEnv !== undefined) throw new Error('Invalid gift collection');
+    // 販売ページの URL は商品だけが持ち、https 以外（javascript: など）はカードに出さない。
+    if (c.salesUrl !== undefined && (!isPaidProduct(c) || !/^https:\/\/[^\s"'<>]+$/.test(c.salesUrl))) throw new Error('Invalid sales URL');
     if (isSurveyGift(c) && c.materials.some(m => giftMaterialLevel(m) === null)) throw new Error('Gift material without a level');
     if (isSurveyGift(c) && giftLevelEnvNames.some(n => !n.startsWith(`${productPhraseEnvName(c.id)}_`))) throw new Error('Gift level setting does not match the gift');
     if (c.status === 'pending') {
