@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { runtime, localPhrase } from './runtime.mjs';
+import { runtime, localPhrase, localProductPhrase, digest } from './runtime.mjs';
 import { seed, fixtures, version } from './fixtures.mjs';
 
 const load = createRequire(import.meta.url);
@@ -87,7 +87,7 @@ async function enter() {
   await page.waitForURL(origin + '/library');
 }
 try {
-  mf = runtime({ origin, port: 8813, ipLimit: 1000, totalLimit: 1000, bindings: { SESSION_SECRET: sessionSecret } });
+  mf = runtime({ origin, port: 8813, ipLimit: 1000, totalLimit: 1000, bindings: { SESSION_SECRET: sessionSecret, ACCESS_PHRASE_SHA256_REDMINE_CLONE: digest(localProductPhrase) } });
   pendingMf = runtime({ origin: pendingOrigin, port: 8814, ipLimit: 1000, totalLimit: 1000, bindings: { SESSION_SECRET: sessionSecret }, scriptPath: pendingScript });
   await Promise.all([mf.ready, pendingMf.ready]);
   await seed(mf);
@@ -153,6 +153,26 @@ try {
   assert.equal(await page.getByRole('link', { name: /Taskapp/ }).count(), 0);
   assert.match(await page.locator('main').innerText(), /アンケート/);
   checkpoint('Submitting: button disabled and aria-busy set, then successful catalogue navigation.');
+
+  const buyerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'ja-JP', reducedMotion: 'reduce' });
+  const buyerPage = await buyerContext.newPage();
+  try {
+    buyerPage.setDefaultTimeout(8000);
+    await buyerPage.goto(origin);
+    await buyerPage.getByLabel('アクセス用の合言葉').fill(localProductPhrase);
+    await buyerPage.getByRole('button', { name: '教材ページを開く' }).click();
+    await buyerPage.waitForURL(origin + '/library');
+    const buyerMain = await buyerPage.locator('main').innerText();
+    assert.ok(!buyerMain.includes('回答者限定プレゼント'), 'buyer catalogue must not list the survey gift section');
+    assert.ok(!buyerMain.includes('TypeScript教材'), 'buyer catalogue must not list the survey gift card');
+    assert.match(buyerMain, /ご購入の教材を、/);
+    assert.match(buyerMain, /Redmineクローン教材/);
+    assert.match(buyerMain, /詳しく見る/);
+    await buyerPage.screenshot({ path: resolve(folder, 'buyer-catalogue.png'), fullPage: true, timeout: 8000 });
+    checkpoint('Buyer catalogue: product wording, no survey gift, and the sales link are visible.');
+  } finally {
+    await buyerContext.close();
+  }
 
   await page.getByRole('link', { name: 'ダミー教材を見る' }).click();
   await page.waitForURL(origin + '/courses/typescript');
