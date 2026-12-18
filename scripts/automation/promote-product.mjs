@@ -89,6 +89,7 @@ export async function run(argv, { write = writeFile, log = console.log } = {}) {
   if (!args.dryRun) await write(manifestPath, text);
   log(`${args.dryRun ? '[dry-run] ' : ''}${constName}: ${args.collection} ${course.release.version === args.version ? '' : ''}${args.version} (${args.date}), prefix releases/${args.collection}/${args.version}/`);
   log(`Upload releases/${args.collection}/${args.version}/${args.collection}-textbook.zip too if the textbook is distributed; without it the product page hides the textbook for this version.`);
+  if (args.collection === 'task-app') log(`Upload releases/${args.collection}/${args.version}/${args.collection}-answer.zip too if the answer-code ZIP is distributed; without it the product page hides it for this version.`);
   return { changed: true, version: args.version, date: args.date };
 }
 

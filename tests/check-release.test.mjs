@@ -225,3 +225,10 @@ test('a textbook whose filename is not <id>-textbook.zip stops the release check
     assert.match(result.stderr, /Optional material must be the textbook/);
   });
 });
+test('the answer-code ZIP can be optional only in Task-App', async () => {
+  const onRedmine = text => replaceOnce(text, "materials: [textbookMaterial('redmine-clone'), {", "materials: [textbookMaterial('redmine-clone'), answerMaterial('redmine-clone'), {");
+  await withManifest(onRedmine, result => {
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Optional material must be the textbook or the answer ZIP/);
+  });
+});

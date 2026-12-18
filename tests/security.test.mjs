@@ -167,7 +167,7 @@ test('the Task-App textbook ZIP is listed, downloadable and counted on its card,
     assert.equal(dl.status, 200);
     assert.equal(dl.headers.get('Content-Disposition'), `attachment; filename="task-app-textbook-v${taskAppRelease.version}.zip"`);
     await dl.arrayBuffer();
-    assert.match(await (await req('/library', { headers: { Cookie: cookie } })).text(), /教材本文とソースコード \/ 2 ファイル/);
+    assert.match(await (await req('/library', { headers: { Cookie: cookie } })).text(), /教材本文とソースコード \/ 3 ファイル/);
     // 別の商品の教材本文を消しても、Task-App のページは変わらない。
     await bucket.delete(redmineKey);
     const links = text => [...text.matchAll(/href="(\/download\/[^"]+)"/g)].map(m => m[1]);
@@ -175,13 +175,13 @@ test('the Task-App textbook ZIP is listed, downloadable and counted on its card,
     assert.deepEqual(links(after), links(html));
     assert.ok(links(after).includes('/download/task-app/textbook'));
     assert.equal((await req('/download/task-app/textbook', { headers: { Cookie: cookie } })).status, 200);
-    assert.match(await (await req('/library', { headers: { Cookie: cookie } })).text(), /教材本文とソースコード \/ 2 ファイル/);
+    assert.match(await (await req('/library', { headers: { Cookie: cookie } })).text(), /教材本文とソースコード \/ 3 ファイル/);
     // 逆向き: Task-App の本文を消すと Task-App からだけ消え、Redmine の本文はそのまま残る。
     await bucket.put(redmineKey, productFixtures().get(redmineKey));
     await bucket.delete(taskKey);
     const gone = await (await req('/courses/task-app', { headers: { Cookie: cookie } })).text();
     assert.ok(!links(gone).includes('/download/task-app/textbook'));
-    assert.match(await (await req('/library', { headers: { Cookie: cookie } })).text(), /ソースコード一式 \/ 1 ファイル/);
+    assert.match(await (await req('/library', { headers: { Cookie: cookie } })).text(), /ソースコード一式 \/ 2 ファイル/);
     const redmine = await loginAttempt(productPhrase);
     assert.ok((await (await req('/courses/redmine-clone', { headers: { Cookie: redmine.cookie } })).text()).includes('href="/download/redmine-clone/textbook"'));
   } finally {
@@ -1124,4 +1124,49 @@ test('the local product fixture seeds the exact object prefix the manifest serve
   const bucket = await mf.getR2Bucket('MATERIALS');
   assert.ok(await bucket.head(`${redmineCloneRelease.prefix}redmine-clone-source.zip`), 'seeded Redmine object missing at the manifest prefix');
   assert.ok(await bucket.head(`${taskAppRelease.prefix}task-app-curriculum.zip`), 'seeded Task-App object missing at the manifest prefix');
+});
+test('the answer-code ZIP is shown beside the scaffold ZIP, downloads only with the Task-App phrase, and is hidden until its object is placed', async () => {
+  const source = stripTypeScriptTypes(await readFile(new URL('../src/manifest.ts', import.meta.url), 'utf8'));
+  const { taskAppRelease } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
+  const bucket = await mf.getR2Bucket('MATERIALS');
+  const key = `releases/task-app/${taskAppRelease.version}/task-app-answer.zip`;
+  const { cookie } = await loginAttempt(taskAppPhrase);
+  try {
+    // 画面: 2つの ZIP が並び、違いが文で分かる。
+    const html = await (await req('/courses/task-app', { headers: { Cookie: cookie } })).text();
+    assert.ok(html.indexOf('href="/download/task-app/source-zip"') < html.indexOf('href="/download/task-app/answer-zip"'));
+    assert.match(html, /<span>答え合わせ用の完成コード<\/span><small>ZIP<\/small>/);
+    assert.ok(html.includes(`保存されるファイル名は task-app-answer-v${taskAppRelease.version}.zip です。完成したアプリの src/・prisma/・Vitest のテストが入っています。写経のあとに、自分のコードと見比べる時に使ってください。`));
+    assert.ok(html.includes('この ZIP は Day 1 から手を動かして写経するための土台です。完成したアプリの src/ や prisma/ は入っていません。完成コードは下の「答え合わせ用の完成コード」にあります。'));
+    assert.ok(html.includes('この土台の ZIP には完成したアプリの src/ や prisma/ は含みません。'));
+    // 合言葉を持つ人は落とせる。
+    const dl = await req('/download/task-app/answer-zip', { headers: { Cookie: cookie } });
+    assert.equal(dl.status, 200);
+    assert.equal(dl.headers.get('Content-Disposition'), `attachment; filename="task-app-answer-v${taskAppRelease.version}.zip"`);
+    assert.ok((await dl.arrayBuffer()).byteLength > 0);
+    // 合言葉なし・別の商品の合言葉・ギフトの合言葉では落とせない。土台の ZIP と同じ守りで、返事も同じ。
+    for (const options of [{}, { method: 'HEAD' }, { headers: { Range: 'bytes=0-9' } }]) {
+      const anonymous = await req('/download/task-app/answer-zip', options);
+      assert.equal(anonymous.status, 401);
+      assert.equal(anonymous.headers.get('Content-Disposition'), null);
+      assert.equal((await req('/download/task-app/source-zip', options)).status, 401);
+    }
+    for (const phrase of [productPhrase, localPhrase]) {
+      const other = await loginAttempt(phrase);
+      const answer = await req('/download/task-app/answer-zip', { headers: { Cookie: other.cookie } });
+      const scaffold = await req('/download/task-app/source-zip', { headers: { Cookie: other.cookie } });
+      assert.notEqual(answer.status, 200);
+      assert.equal(answer.status, scaffold.status);
+      assert.equal(answer.headers.get('Content-Disposition'), null);
+    }
+    // 置かれるまでは出ない。
+    await bucket.delete(key);
+    const hidden = await (await req('/courses/task-app', { headers: { Cookie: cookie } })).text();
+    assert.ok(!hidden.includes('/download/task-app/answer-zip'));
+    assert.ok(!hidden.includes('答え合わせ用の完成コード'));
+    assert.ok(!hidden.includes('下の「答え合わせ用の完成コード」'));
+    assert.notEqual((await req('/download/task-app/answer-zip', { headers: { Cookie: cookie } })).status, 200);
+  } finally {
+    await bucket.put(key, productFixtures().get(key));
+  }
 });

@@ -99,7 +99,10 @@ export function productLibrary(nonce: string, course: Collection): string {
   // 教材ごとに、リンクの後へその教材の案内を置く。教材本文は読み始めの案内、ソースの ZIP は名前の変え方の案内。
   const note = (m: Material): string => {
     if (m.id === 'textbook') return `<p>保存されるファイル名は ${escape(saveName(course, m))} です。展開すると、Day ごとの本文（PDF）が入っています。本文の Day 1 から順に読み進めてください。</p>`;
-    if (hint && m.id === hint.material && course.release) return `<p>保存されるファイル名は ${escape(saveName(course, m))} です。教材の ${escape(hint.day)} の手順は <code>${escape(hint.filename)}</code> という名前で書かれています。保存したファイルの名前を <code>${escape(hint.filename)}</code> に変えてから、${escape(hint.day)} の手順どおりに進めてください。</p>`;
+    // 完成コードの ZIP が出ている版では、土台の ZIP にそれが入っていない事と、どちらをいつ使うかを並べて書く。
+    const hasAnswer = course.materials.some(x => x.id === 'answer-zip');
+    if (hint && m.id === hint.material && course.release) return `<p>保存されるファイル名は ${escape(saveName(course, m))} です。教材の ${escape(hint.day)} の手順は <code>${escape(hint.filename)}</code> という名前で書かれています。保存したファイルの名前を <code>${escape(hint.filename)}</code> に変えてから、${escape(hint.day)} の手順どおりに進めてください。</p>${hasAnswer ? '<p>この ZIP は Day 1 から手を動かして写経するための土台です。完成したアプリの src/ や prisma/ は入っていません。完成コードは下の「答え合わせ用の完成コード」にあります。</p>' : ''}`;
+    if (m.id === 'answer-zip') return `<p>保存されるファイル名は ${escape(saveName(course, m))} です。完成したアプリの src/・prisma/・Vitest のテストが入っています。写経のあとに、自分のコードと見比べる時に使ってください。Day 1 から写経する時は、上の「写経用の土台」を使います。展開したフォルダの README.md に、動かす手順があります。</p>`;
     return '';
   };
   const items = course.materials.map(m => `<a class="download${m.group === 'bundle' ? ' bundle' : ''}" href="/download/${course.id}/${m.id}"><span>${escape(m.title)}</span><small>${m.type === 'application/pdf' ? 'PDF' : 'ZIP'}</small></a>${note(m)}`).join('');
