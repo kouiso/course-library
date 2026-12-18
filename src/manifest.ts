@@ -53,7 +53,7 @@ export const taskAppRelease = {
   prefix: 'releases/task-app/1.4.3/',
   verification: {
     delivery: 'ローカルの Worker で、この版の置き場から ZIP を版入りの名前で配布できることを検査で確かめています。',
-    materials: 'Day 1 で写経用の土台を組み立てる scaffold-from-scratch.sh と、土台に使うひな形のファイル（scripts/）、型検査の道具（typecheck/）、パッチ（patches/）、対応環境の文書（doc/）を収めた配布 ZIP です。完成したアプリの src/ や prisma/ は含みません。',
+    materials: 'Day 1 で写経用の土台を組み立てる scaffold-from-scratch.sh と、土台に使うひな形のファイル（scripts/）、型検査の道具（typecheck/）、パッチ（patches/）、対応環境の文書（doc/）を収めた配布 ZIP です。この土台の ZIP には完成したアプリの src/ や prisma/ は含みません。',
     platforms: 'Windows と macOS の実機での実走は未検証です。',
   },
 } as const;
@@ -100,6 +100,12 @@ export const materials: Material[] = [
 export function textbookMaterial(id: string): Material {
   return { id: 'textbook', title: '教材本文（PDF）一式', filename: `${id}-textbook.zip`, type: 'application/zip', group: 'books', optional: true };
 }
+// 「答え合わせ用の完成コード」。写経の土台（source-zip）とは別の ZIP で、完成アプリの src/・prisma/・Vitest のテストを収める。
+// 土台の ZIP と同じ版の置き場に task-app-answer.zip の名前で置く。置かれるまでは商品ページに出ない（optional）。
+// 開ける合言葉はその商品の合言葉（同じ商品の中の教材なので、土台の ZIP と同じ守りが当たる）。
+export function answerMaterial(id: string): Material {
+  return { id: 'answer-zip', title: '答え合わせ用の完成コード', filename: `${id}-answer.zip`, type: 'application/zip', group: 'bundle', optional: true };
+}
 export const collections: Collection[] = [
   { id: 'typescript', title: 'TypeScript教材', description: 'アンケートにお答えいただいた方への無料プレゼントです。', distribution: 'survey-gift', audience: 'survey-respondents', status: 'preview', version: release.version, release, approval: giftPolicy, materials, cover: 'Make types\nyour ally.', mark: 'TS' },
   {
@@ -108,7 +114,7 @@ export const collections: Collection[] = [
   },
   {
     id: 'task-app', title: 'Task-App教材', description: 'Next.js 15で作るタスク管理アプリ教材の配布 ZIP です。', distribution: 'paid-product', audience: 'buyers', status: 'published', version: taskAppRelease.version, release: taskAppRelease, approval: taskAppPolicy, cover: 'Build a\nNext.js app.', mark: 'TA', salesUrl: 'https://programming-life.net/typescript-program/', phraseEnv: 'ACCESS_PHRASE_SHA256_TASK_APP', filenameHint: { filename: 'task-app-curriculum-v1.1.zip', day: 'Day 1', material: 'source-zip' },
-    materials: [textbookMaterial('task-app'), { id: 'source-zip', title: '写経用の土台（scaffold）一式', filename: 'task-app-curriculum.zip', type: 'application/zip', group: 'bundle' }],
+    materials: [textbookMaterial('task-app'), { id: 'source-zip', title: '写経用の土台（scaffold）一式', filename: 'task-app-curriculum.zip', type: 'application/zip', group: 'bundle' }, answerMaterial('task-app')],
   },
 ];
 export function isSurveyGift(c: Collection): boolean {
@@ -227,8 +233,10 @@ export function validateManifest(): void {
     // optional（置かれた時だけ出す）は商品だけ。商品には、必ず出す教材が1つ以上要る。
     if (c.materials.some(m => m.optional) && !isPaidProduct(c)) throw new Error('Optional material outside a product');
     if (isPaidProduct(c) && !c.materials.some(m => !m.optional)) throw new Error('Product without a required material');
-    // optional にできるのは教材本文（textbook）だけ。
-    if (c.materials.some(m => m.optional && (m.id !== 'textbook' || m.filename !== `${c.id}-textbook.zip`))) throw new Error('Optional material must be the textbook');
+    // optional にできるのは教材本文（textbook）と、Task-App の答え合わせ用の完成コード（answer-zip）だけ。
+    const isOptionalAllowed = (m: Material): boolean => (m.id === 'textbook' && m.filename === `${c.id}-textbook.zip`)
+      || (m.id === 'answer-zip' && c.id === 'task-app' && m.filename === `${c.id}-answer.zip`);
+    if (c.materials.some(m => m.optional && !isOptionalAllowed(m))) throw new Error('Optional material must be the textbook or the answer ZIP');
   }
 }
 export const collectionStatusLabel = (status: Collection['status']): string => ({ pending: '準備中', preview: '開発プレビュー', published: '公開中' })[status];
