@@ -38,7 +38,7 @@ export const redmineCloneRelease = {
   verification: {
     delivery: 'ローカルの Worker で、この版の置き場から ZIP を版入りの名前で配布できることを検査で確かめています。',
     materials: 'Day0 の骨格 ZIP で、完成品の app/ は含みません。',
-    platforms: 'Windows と macOS の実機での実走は未検証です。',
+    platforms: '30日分の手順は v0.2.1 の ZIP で Mac と Windows の両方で実際に打って確かめています（redmine-clone #175）。',
   },
 } as const;
 // taskAppPolicy は Task-App教材だけの承認。配布の開始は商品ごとに別に決める。
@@ -103,7 +103,7 @@ export function textbookMaterial(id: string): Material {
 export const collections: Collection[] = [
   { id: 'typescript', title: 'TypeScript教材', description: 'アンケートにお答えいただいた方への無料プレゼントです。', distribution: 'survey-gift', audience: 'survey-respondents', status: 'preview', version: release.version, release, approval: giftPolicy, materials, cover: 'Make types\nyour ally.', mark: 'TS' },
   {
-    id: 'redmine-clone', title: 'Redmineクローン教材', description: '30日で学ぶフルスタック開発教材のソースコードです。', distribution: 'paid-product', audience: 'buyers', status: 'published', version: redmineCloneRelease.version, release: redmineCloneRelease, approval: productPolicy, cover: 'Build a\nRedmine clone.', mark: 'RM', phraseEnv: 'ACCESS_PHRASE_SHA256_REDMINE_CLONE', filenameHint: { filename: 'redmine-clone.zip', day: 'Day 3', material: 'source-zip' },
+    id: 'redmine-clone', title: 'Redmineクローン教材', description: '30日で学ぶフルスタック開発教材です。30日分の教材本文（PDF）と Day0 の骨格のソースコードの2つを収録しています。', distribution: 'paid-product', audience: 'buyers', status: 'published', version: redmineCloneRelease.version, release: redmineCloneRelease, approval: productPolicy, cover: 'Build a\nRedmine clone.', mark: 'RM', phraseEnv: 'ACCESS_PHRASE_SHA256_REDMINE_CLONE', filenameHint: { filename: 'redmine-clone.zip', day: 'Day 3', material: 'source-zip' },
     materials: [textbookMaterial('redmine-clone'), { id: 'source-zip', title: 'ソースコード一式（Day0 の骨格）', filename: 'redmine-clone-source.zip', type: 'application/zip', group: 'bundle' }],
   },
   {
