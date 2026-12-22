@@ -20,7 +20,7 @@
 | 外側のBasic認証のIDとパスワード | 本番でサイトの全ページの前に入力する。配り始めた後も外さない | Workerの`BASIC_AUTH_USER`・`BASIC_AUTH_PASS`と利用者の秘密管理先 |
 | PDFの開封パスワード | 確認済みの同一配布版のPDFを開く | 利用者の秘密管理先と、別途承認された読者向け案内。WorkerやGitHubへ保存する必要はない |
 | PDFの所有者パスワード | 暗号化コピーの管理。開封用とは別のランダム値 | 利用者の秘密管理先のみ |
-| Cloudflareデプロイトークン（継続CDを別途許可した場合だけ） | 検証済みコードをGitHubから自動配布する | `kouiso/course-library`の`production`環境シークレット。初回の手動公開には新規トークンを前提としない |
+| Cloudflareデプロイトークン | 検証済みコードをGitHubから自動で本番へ出す | `kouiso/course-library`のActionsのシークレット`CLOUDFLARE_API_TOKEN`（[本番への自動デプロイ](#本番への自動デプロイ)） |
 
 合言葉、PDF用パスワード、署名鍵、デプロイトークンは使い回しません。PDFの印刷やコピーは利用可能なままにします。
 
@@ -102,15 +102,21 @@ printf %s "$PHRASE" | shasum -a 256 | cut -d' ' -f1
 
 通常の`wrangler secret put`は新しい版を**即時デプロイ**します。公開しない準備には使いません。既存の版に対する`wrangler versions secret put`や`wrangler versions upload --secrets-file`は版作成と配信開始を分けるための候補です。初回の対象Workerの状態とCLIの動作を確認してから選びます。
 
-## GitHubによる継続CDは別途決める
+## 本番への自動デプロイ
 
-GitHub ActionsはCodexのCloudflare接続をそのまま使えません。自動CDを選ぶ場合だけ、GitHubに渡す継続用認証を別の承認対象にします。現時点で新規の継続アクセス権は許可されていません。
+既定ブランチ（`codex/initial-implementation`）にマージすると、`verify.yml`が`npm run check`を行い、通った時だけ同じコミットを本番へ出します。2026-12-22に運営者が決めました。
 
-`Workers Scripts Edit`／`Workers Scripts Write`は公式のAPI権限一覧では**アカウント単位**の権限です。この古い権限を付けたトークンを「Worker名1つだけに限定できる」とは扱いません。
+最初に1回だけ、運営者が次の2つを登録します。登録するまでは反映のジョブがエラーで止まり、本番は今のままです。
 
-新しいWorkers認可ドキュメントには、作成済みの個別Workerに対するEditorのAPIトークンが別の仕組みとして記載されています。ただし、このアカウントの発行画面・実際のポリシーで対象Workerだけに限定できることは未確認です。利用可能と断言せず、具体的な範囲を読み取り確認できてから提案します。利用できない場合にアカウント全体の権限へ置き換えることはありません。
+1. Cloudflareの **Manage Account → Account API Tokens → Create Token** で、範囲を **Specified Workers** の`course-library`だけ、役割を **Editor** にしたトークンを作る。
+2. GitHubの **Settings → Secrets and variables → Actions → New repository secret** で、次の2つを登録する。
+   - `CLOUDFLARE_API_TOKEN`: 1で作ったトークン
+   - `CLOUDFLARE_ACCOUNT_ID`: CloudflareのアカウントID（管理画面のURLの`dash.cloudflare.com/`の直後の文字列）
+3. Actionsの **Verify and deploy** を既定ブランチで、`deploy`をオンにして手動で動かす。次からはマージするだけでよい。
 
-新規Worker作成と作成済みWorkerへの継続デプロイは権限が異なります。将来の継続用資格情報には、新規作成用のAdmin、他Worker、R2オブジェクト操作、DNS、Billing、メンバー管理の権限を含めないことを目標にします。R2のランタイムアクセスはWorkerバインディングで行います。
+R2の権限は付けません。Workerの版を上げるだけなら、束ねたR2の権限は要らないと[公式の文書](https://developers.cloudflare.com/workers/authorization/workers/)に書かれています。アカウント全体に効く`Workers Scripts Edit`／`Workers Scripts Write`、DNS、Billing、メンバー管理の権限も付けません。値はチャットやGitに書きません。
+
+自動の反映を止める時は、`CLOUDFLARE_API_TOKEN`を消すか、Actionsの画面でこのワークフローを無効にします。
 
 ## 配布版と回答者向け導線を確認してから公開する
 
@@ -118,6 +124,6 @@ GitHub ActionsはCodexのCloudflare接続をそのまま使えません。自動
 
 PDF暗号化ツールは現在の公式版を使い、秘密値を引数に置かない方法を選びます。qpdfのJob JSON入力は候補ですが、実行環境の導入・確認と秘密管理先の準備が必要です。暗号化済みPDFに対する情報表示コマンドも、パスワードを表示する機能を避けて確認します。
 
-Sources: [API token permission scopes](https://developers.cloudflare.com/fundamentals/api/reference/permissions/), [Worker roles](https://developers.cloudflare.com/workers/authorization/workers/), [binding permissions](https://developers.cloudflare.com/workers/authorization/), [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/), [GitHub environment secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets), [qpdf Job JSON](https://qpdf.readthedocs.io/en/stable/qpdf-job.html).
+Sources: [API token permission scopes](https://developers.cloudflare.com/fundamentals/api/reference/permissions/), [Worker roles](https://developers.cloudflare.com/workers/authorization/workers/), [binding permissions](https://developers.cloudflare.com/workers/authorization/), [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/), [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets), [qpdf Job JSON](https://qpdf.readthedocs.io/en/stable/qpdf-job.html).
 
 ギフトの本番配布は`giftPolicy.myaspVerified`と`giftPolicy.distributionApproved`が両方trueで、合成教材ではない公開版だけに許可します。現在は両方falseです。商品の本番配布は、その商品の承認（`redmine-clone`は`productPolicy.distributionApproved`、`task-app`は`taskAppPolicy.distributionApproved`。現在はどちらもtrue）がtrueで、合成教材ではない公開中の版だけに許可します。共有合言葉だけで回答者本人を個別確認する仕組みはありません。無料プレゼント（ギフト）については、MyASPの実設定の確認が終わるまで、全読者への案内や実教材の配信をしません。`npm run release:ready`は、ギフトも商品も1つも配れない状態のときに失敗（終了コード1）し、どちら側が止まっているかをメッセージに出します。配れない物は1行ずつ報告し、ほかに配れる物があれば成功（終了コード0）して、配れない物は本番で閉じたままである旨（`Note: … stays closed in production …`、閉じる物が2つ以上なら`stay`）を表示します。承認の旗は各コレクションの`approval`から読みます（Workerの判定と同じ`isApproved`）。ギフトを承認済みにしたのに配れない状態（合成教材のまま・公開中でない等）と、`validateManifest`が通らないマニフェスト（1行も出さずに止まります）も失敗します。
