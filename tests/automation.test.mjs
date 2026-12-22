@@ -51,7 +51,7 @@ test('the marked comment is created once on red, updated after fixes and never d
   assert.equal(await upsertMarkerComment(clean.api, 5, MARKER, green, { createIfMissing: false }), 'skipped');
   assert.equal(clean.calls.length, 1);
 });
-test('every workflow is manual-only, has explicit permissions and pins external actions to a commit SHA', async () => {
+test('workflows start only on their approved triggers, have explicit permissions and pin external actions to a commit SHA', async () => {
   const { readdir, readFile } = await import('node:fs/promises');
   const files = (await readdir('.github/workflows')).filter(f => /\.ya?ml$/.test(f));
   assert.ok(files.length >= 2);
@@ -62,13 +62,28 @@ test('every workflow is manual-only, has explicit permissions and pins external 
     const triggers = on[1].split('\n').filter(line => /^  [a-z_]+:/.test(line)).map(line => line.trim().replace(/:.*/, ''));
     // promote-product.yml also answers repository_dispatch(product-release): product repositories
     // announce an uploaded release so the manifest can be pointed at it through a reviewed PR.
-    const expected = file === 'promote-product.yml' ? ['repository_dispatch', 'workflow_dispatch'] : ['workflow_dispatch'];
-    assert.deepEqual(triggers, expected, `${file} must not start on push, PR, issue or schedule events`);
+    // verify.yml also starts on a push to the default branch: a merged change is verified and deployed.
+    const approved = { 'promote-product.yml': ['repository_dispatch', 'workflow_dispatch'], 'verify.yml': ['push', 'workflow_dispatch'] };
+    assert.deepEqual(triggers, approved[file] ?? ['workflow_dispatch'], `${file} must not start on any other event`);
     assert.match(text, /^permissions:\n/m, file);
     assert.doesNotMatch(text, /pull_request_target/, file);
     if (file !== 'verify.yml') assert.doesNotMatch(text, /secrets\./, `${file} must run with GITHUB_TOKEN only`);
     for (const [, ref] of text.matchAll(/uses:\s*\S+@(\S+)/g)) assert.match(ref, /^[0-9a-f]{40}$/, file);
   }
+});
+test('verify.yml deploys only the default branch, only after verification, and only a push or an explicit manual choice', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const text = await readFile('.github/workflows/verify.yml', 'utf8');
+  assert.match(text, /^ {2}push:\n {4}branches: \[codex\/initial-implementation\]\n/m, 'a push to any other branch must not start the workflow');
+  assert.match(text, /^permissions:\n {2}contents: read\n/m);
+  const [verify, deploy] = text.split(/^ {2}deploy:\n/m);
+  assert.ok(deploy, 'verify.yml must keep the deploy job');
+  assert.match(deploy, /^ {4}if: github\.ref == 'refs\/heads\/codex\/initial-implementation' && \(github\.event_name == 'push' \|\| inputs\.deploy\)$/m);
+  assert.match(deploy, /^ {4}needs: verify$/m);
+  assert.match(deploy, /^ {4}environment: production$/m);
+  assert.doesNotMatch(verify, /secrets\./, 'the verify job must not see the Cloudflare credential');
+  const order = ['npm run release:ready', 'wrangler.mjs deploy ', 'instead of 401'].map(part => deploy.indexOf(part));
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? -1)), 'release check, deploy and the production check must stay in this order');
 });
 test('every workflow that runs npm run check installs poppler first, because the candidate tests need pdfinfo and pdftotext', async () => {
   const { readdir, readFile } = await import('node:fs/promises');

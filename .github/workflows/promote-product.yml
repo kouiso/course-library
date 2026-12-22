@@ -3,7 +3,7 @@ name: Promote product release to catalogue
 # 商品リポジトリ（task-app / redmine-clone）の deploy-r2.yml が R2 への配置を
 # 終えたあとに呼ばれ、購入者に見せる版を manifest.ts で指し替える PR を開く。
 # ZIP の配置と「見せる版の選択」は別の関門: このワークフローは PR を作るまでで、
-# 公開は PR のレビューとマージ（→ verify.yml の deploy）で決まる。
+# 公開は PR のレビューとマージで決まる（マージすると verify.yml が検査して本番へ出す）。
 #
 # 起き方は2つ:
 # - repository_dispatch（type: product-release）: 商品リポジトリからの自動通知。
@@ -202,6 +202,6 @@ jobs:
             echo "- [ ] 教材本文を配る商品なら、R2 の \`releases/${COLLECTION}/${VERSION}/${COLLECTION}-textbook.zip\` もあり、0 バイトでない（無い・空だと、この版では商品ページから本文が消える）"
             echo "- [ ] Task-App なら、R2 の \`releases/${COLLECTION}/${VERSION}/${COLLECTION}-answer.zip\`（答え合わせ用の完成コード）もあり、0 バイトでない（無い・空だと、この版では商品ページに出ない）"
             echo "- [ ] 版番号・配布日が意図どおり"
-            echo "- [ ] マージ後に verify.yml の deploy で本番へ出す判断"
+            echo "- [ ] マージすると検査のあと自動で本番へ出る（買った人に見える）。出してよい版である"
           } > /tmp/pr-body.md
           gh pr create --head "$branch" --title "release: ${COLLECTION} の配布版を ${VERSION} へ" --body-file /tmp/pr-body.md

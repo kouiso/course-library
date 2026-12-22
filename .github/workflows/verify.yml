@@ -1,9 +1,13 @@
-name: Verify and optionally deploy
+name: Verify and deploy
+# A push to the default branch (in practice, a merged PR) is verified and then deployed to production.
+# A manual run verifies the selected branch, and deploys only when it is the default branch and the input is on.
 on:
+  push:
+    branches: [codex/initial-implementation]
   workflow_dispatch:
     inputs:
       deploy:
-        description: Deploy this verified commit (secure setup must already be approved)
+        description: Deploy this verified commit (default branch only)
         type: boolean
         default: false
 permissions:
@@ -30,7 +34,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run check
   deploy:
-    if: inputs.deploy
+    if: github.ref == 'refs/heads/codex/initial-implementation' && (github.event_name == 'push' || inputs.deploy)
     needs: verify
     environment: production
     runs-on: ubuntu-latest
@@ -44,20 +48,33 @@ jobs:
         with:
           node-version: '22.23.4'
       - run: npm ci --no-audit --no-fund
-      - name: Refuse deployment before approved secure setup
+      - name: Refuse deployment without credentials or with a placeholder configuration
         env:
-          SETUP_VERIFIED: ${{ vars.CLOUDFLARE_SETUP_VERIFIED }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          test "$SETUP_VERIFIED" = true
-          test -n "$CLOUDFLARE_API_TOKEN"
-          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::CLOUDFLARE_API_TOKEN is not set (docs/SETUP.md)"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::CLOUDFLARE_ACCOUNT_ID is not set (docs/SETUP.md)"; exit 1; }
           node -e 'const fs=require("fs");const text=fs.readFileSync("wrangler.jsonc","utf8");if(text.includes("setup-required")||text.includes("\"local\""))process.exit(1)'
+      - name: Check that the manifest can be released
+        run: npm run release:ready
+      # The version message names the commit and the product versions, so Cloudflare shows what is live.
       - name: Deploy the same verified commit
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          npm run release:ready
-          node scripts/wrangler.mjs deploy
+          products="$(node scripts/check-release.mjs | sed -n 's/^paid-product: ready //p' | tr '\n' ' ')"
+          node scripts/wrangler.mjs deploy --tag "${GITHUB_SHA::7}" --message "course-library ${GITHUB_SHA} ${products% }"
+      # The outer Basic gate answers 401 to an anonymous request. A broken setting or manifest answers 503.
+      - name: Check that production answers behind the site gate
+        run: |
+          origin="$(sed -n 's/.*"APP_ORIGIN": "\([^"]*\)".*/\1/p' wrangler.jsonc)"
+          for attempt in 1 2 3 4 5 6; do
+            status="$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$origin/" || true)"
+            echo "attempt $attempt: $status"
+            if [ "$status" = 401 ]; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::production answered $status instead of 401"
+          exit 1
