@@ -48,15 +48,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for attempt in $(seq 1 60); do
-            head="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" || head=''
-            if [ -n "$head" ] && [ "$head" != "$GITHUB_SHA" ]; then
-              echo "::notice::A newer commit is on the default branch. Its own run checks production."
-              exit 0
-            fi
             result="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" --jq '[.check_runs[] | select(.app.slug == "cloudflare-workers-and-pages" and .name == "Workers Builds: course-library")] | sort_by(.id) | last | if . == null then "missing" elif .status != "completed" then .status else .conclusion end')" || result=''
             echo "attempt $attempt: $result"
+            if [ "$result" = success ]; then exit 0; fi
+            # The Cloudflare build refuses a commit that is no longer the head, so a failure here can be on purpose.
+            head="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" || head=''
+            if [ -n "$head" ] && [ "$head" != "$GITHUB_SHA" ]; then
+              echo "::warning::the Cloudflare build of this commit has not succeeded (result: ${result:-unknown}) and a newer commit is on the default branch. The run of the newer commit checks that deployment."
+              exit 0
+            fi
             case "$result" in
-              success) exit 0 ;;
               missing|queued|in_progress|'') sleep 15 ;;
               *) echo "::error::the Cloudflare deployment ended with $result; production still serves the previous version unless its log says otherwise (docs/OPERATIONS.md)"; exit 1 ;;
             esac

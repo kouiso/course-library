@@ -112,6 +112,12 @@ printf %s "$PHRASE" | shasum -a 256 | cut -d' ' -f1
 
 失敗した時は、CloudflareのWorker`course-library`の **Deployments** で今動いている版を見ます。検査で落ちた時は、本番は前の版のままです。公開の後の応答の確かめで落ちた時は、新しい版が動いているので、[戻し方](OPERATIONS.md#roll-back)に従って前の版へ戻します。
 
+版を戻しても、既定ブランチの中身は元のままです。そのままだと、次のマージか **Retry build** で同じ不具合がまた本番に出ます。版を戻した後は、次の順で進めます。
+
+1. ほかのプルリクエストのマージと **Retry build** を止める。
+2. 原因のコミットを取り消すプルリクエスト（GitHubの **Revert**）か、直すプルリクエストを出し、レビューしてマージする。マージすると、その中身が検査を通って本番へ出る。
+3. 本番の応答を確かめてから、止めていたマージを再開する。
+
 同じコミットをもう一度出す時は、Cloudflareのビルドの画面で **Retry build** を押します。自動の反映を止める時は、CloudflareのWorkerの **Settings → Build** でリポジトリとのつながりを切ります。ビルドの設定の中身は[OPERATIONS.mdの「Workers Builds settings」](OPERATIONS.md#workers-builds-settings)にあります。
 
 ### 鍵の範囲
