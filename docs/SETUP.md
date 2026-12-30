@@ -20,9 +20,9 @@
 | 外側のBasic認証のIDとパスワード | 本番でサイトの全ページの前に入力する。配り始めた後も外さない | Workerの`BASIC_AUTH_USER`・`BASIC_AUTH_PASS`と利用者の秘密管理先 |
 | PDFの開封パスワード | 確認済みの同一配布版のPDFを開く | 利用者の秘密管理先と、別途承認された読者向け案内。WorkerやGitHubへ保存する必要はない |
 | PDFの所有者パスワード | 暗号化コピーの管理。開封用とは別のランダム値 | 利用者の秘密管理先のみ |
-| Cloudflareデプロイトークン | 検証済みコードをGitHubから自動で本番へ出す | `kouiso/course-library`のActionsのシークレット`CLOUDFLARE_API_TOKEN`（[本番への自動デプロイ](#本番への自動デプロイ)） |
+| Cloudflareのビルド用の鍵 | 検査に通ったコミットをWorkers Buildsが本番へ出す | Cloudflareの中だけ。GitHubにもWorkerにも置かない（[本番への自動デプロイ](#本番への自動デプロイ)） |
 
-合言葉、PDF用パスワード、署名鍵、デプロイトークンは使い回しません。PDFの印刷やコピーは利用可能なままにします。
+合言葉、PDF用パスワード、署名鍵は使い回しません。ビルド用の鍵だけは、このWorker専用ではない物を使っています（[鍵の範囲](#鍵の範囲)）。PDFの印刷やコピーは利用可能なままにします。
 
 買った人への合言葉の渡し方は運営側で決めてあります。中身は、公開されているこのリポジトリには書きません。
 
@@ -104,19 +104,27 @@ printf %s "$PHRASE" | shasum -a 256 | cut -d' ' -f1
 
 ## 本番への自動デプロイ
 
-既定ブランチ（`codex/initial-implementation`）にマージすると、`verify.yml`が`npm run check`を行い、通った時だけ同じコミットを本番へ出します。2026-12-22に運営者が決めました。
+既定ブランチ（`codex/initial-implementation`）にマージすると、Cloudflareの[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/)がそのコミットを取り出して`npm run check`と`npm run release:ready`を行い、両方通った時だけ本番へ出します。自動で出すことは2026-12-22に、Workers Buildsで出すことは2026-12-30に運営者が決めました。設定は済んでいるので、GitHubに鍵を登録する作業はありません。
 
-最初に1回だけ、運営者が次の2つを登録します。登録するまでは反映のジョブがエラーで止まり、本番は今のままです。
+1. マージする。
+2. GitHubのコミットに付く **Workers Builds: course-library** が成功になったら、本番へ出ています。失敗なら、下の「失敗した時」を見ます。
+3. Actionsの **Verify and check production** が、同じコミットの検査と、2の成功を待った後の本番の応答（名乗らない要求に401）を確かめます。このワークフローは本番へ出しません。
 
-1. Cloudflareの **Manage Account → Account API Tokens → Create Token** で、範囲を **Specified Workers** の`course-library`だけ、役割を **Editor** にしたトークンを作る。
-2. GitHubの **Settings → Secrets and variables → Actions → New repository secret** で、次の2つを登録する。
-   - `CLOUDFLARE_API_TOKEN`: 1で作ったトークン
-   - `CLOUDFLARE_ACCOUNT_ID`: CloudflareのアカウントID（管理画面のURLの`dash.cloudflare.com/`の直後の文字列）
-3. Actionsの **Verify and deploy** を既定ブランチで、`deploy`をオンにして手動で動かす。次からはマージするだけでよい。
+失敗した時は、CloudflareのWorker`course-library`の **Deployments** で今動いている版を見ます。検査で落ちた時は、本番は前の版のままです。公開の後の応答の確かめで落ちた時は、新しい版が動いているので、[戻し方](OPERATIONS.md#roll-back)に従って前の版へ戻します。
 
-R2の権限は付けません。Workerの版を上げるだけなら、束ねたR2の権限は要らないと[公式の文書](https://developers.cloudflare.com/workers/authorization/workers/)に書かれています。アカウント全体に効く`Workers Scripts Edit`／`Workers Scripts Write`、DNS、Billing、メンバー管理の権限も付けません。値はチャットやGitに書きません。
+同じコミットをもう一度出す時は、Cloudflareのビルドの画面で **Retry build** を押します。自動の反映を止める時は、CloudflareのWorkerの **Settings → Build** でリポジトリとのつながりを切ります。ビルドの設定の中身は[OPERATIONS.mdの「Workers Builds settings」](OPERATIONS.md#workers-builds-settings)にあります。
 
-自動の反映を止める時は、`CLOUDFLARE_API_TOKEN`を消すか、Actionsの画面でこのワークフローを無効にします。
+### 鍵の範囲
+
+2026-12-30より前のこの文書は、`course-library`だけに絞った鍵を新しく作って使い、広い権限の鍵は使わないと決めていました。今の自動デプロイは、この決まりと違います。Cloudflareに既にあったビルド用の鍵を使っていて、その鍵はこのWorker専用ではありません。運営者が2026-12-30に、この使い方を`course-library`の自動公開に限って認めました。
+
+広い鍵を使うので、次の3つを守ります。
+
+- ビルドするのは既定ブランチだけにする。プレビューのビルドは無効のままにする（プルリクエストのコードを、鍵のある場所で動かさない）。
+- 既定ブランチへ入れる物は、マージの前に必ずレビューする。`package.json`・`package-lock.json`・`scripts/`・`wrangler.jsonc`の変更は、鍵のある場所で動くコードの変更として見る。
+- 鍵の値も名前も、チャットやGitに書かない。
+
+`course-library`だけに絞った鍵（範囲 **Specified Workers**、役割 **Editor**）へ替える時は、Cloudflareで作り、Workerの **Settings → Build → API token** で選び直します。替えたら、この節を書き直します。
 
 ## 配布版と回答者向け導線を確認してから公開する
 

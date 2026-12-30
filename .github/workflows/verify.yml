@@ -1,15 +1,11 @@
-name: Verify and deploy
-# A push to the default branch (in practice, a merged PR) is verified and then deployed to production.
-# A manual run verifies the selected branch, and deploys only when it is the default branch and the input is on.
+name: Verify and check production
+# Cloudflare Workers Builds deploys the default branch (docs/OPERATIONS.md, CI/CD). This workflow holds no Cloudflare
+# credential and never deploys: it verifies the commit, then waits for that deployment and checks that production answers.
+# A manual run verifies the selected branch, and checks production only when it is the default branch.
 on:
   push:
     branches: [codex/initial-implementation]
   workflow_dispatch:
-    inputs:
-      deploy:
-        description: Deploy this verified commit (default branch only)
-        type: boolean
-        default: false
 permissions:
   contents: read
 concurrency:
@@ -33,39 +29,40 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
       - run: npm ci --no-audit --no-fund
       - run: npm run check
-  deploy:
-    if: github.ref == 'refs/heads/codex/initial-implementation' && (github.event_name == 'push' || inputs.deploy)
+  production:
+    if: github.ref == 'refs/heads/codex/initial-implementation'
     needs: verify
-    environment: production
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      checks: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '22.23.4'
-      - run: npm ci --no-audit --no-fund
-      - name: Refuse deployment without credentials or with a placeholder configuration
+      # Without this wait, the 401 check below could pass against the previous version.
+      - name: Wait for the Cloudflare deployment of this commit
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::CLOUDFLARE_API_TOKEN is not set (docs/SETUP.md)"; exit 1; }
-          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::CLOUDFLARE_ACCOUNT_ID is not set (docs/SETUP.md)"; exit 1; }
-          node -e 'const fs=require("fs");const text=fs.readFileSync("wrangler.jsonc","utf8");if(text.includes("setup-required")||text.includes("\"local\""))process.exit(1)'
-      - name: Check that the manifest can be released
-        run: npm run release:ready
-      # The version message names the commit and the product versions, so Cloudflare shows what is live.
-      - name: Deploy the same verified commit
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          products="$(node scripts/check-release.mjs | sed -n 's/^paid-product: ready //p' | tr '\n' ' ')"
-          node scripts/wrangler.mjs deploy --tag "${GITHUB_SHA::7}" --message "course-library ${GITHUB_SHA} ${products% }"
+          for attempt in $(seq 1 60); do
+            head="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" || head=''
+            if [ -n "$head" ] && [ "$head" != "$GITHUB_SHA" ]; then
+              echo "::notice::A newer commit is on the default branch. Its own run checks production."
+              exit 0
+            fi
+            result="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs" --jq '[.check_runs[] | select(.app.slug == "cloudflare-workers-and-pages" and .name == "Workers Builds: course-library")] | sort_by(.id) | last | if . == null then "missing" elif .status != "completed" then .status else .conclusion end')" || result=''
+            echo "attempt $attempt: $result"
+            case "$result" in
+              success) exit 0 ;;
+              missing|queued|in_progress|'') sleep 15 ;;
+              *) echo "::error::the Cloudflare deployment ended with $result; production still serves the previous version unless its log says otherwise (docs/OPERATIONS.md)"; exit 1 ;;
+            esac
+          done
+          echo "::error::no finished Cloudflare deployment was found for this commit"
+          exit 1
       # The outer Basic gate answers 401 to an anonymous request. A broken setting or manifest answers 503.
       - name: Check that production answers behind the site gate
         run: |

@@ -62,28 +62,31 @@ test('workflows start only on their approved triggers, have explicit permissions
     const triggers = on[1].split('\n').filter(line => /^  [a-z_]+:/.test(line)).map(line => line.trim().replace(/:.*/, ''));
     // promote-product.yml also answers repository_dispatch(product-release): product repositories
     // announce an uploaded release so the manifest can be pointed at it through a reviewed PR.
-    // verify.yml also starts on a push to the default branch: a merged change is verified and deployed.
+    // verify.yml also starts on a push to the default branch: a merged change is verified, and production is checked after its deployment.
     const approved = { 'promote-product.yml': ['repository_dispatch', 'workflow_dispatch'], 'verify.yml': ['push', 'workflow_dispatch'] };
     assert.deepEqual(triggers, approved[file] ?? ['workflow_dispatch'], `${file} must not start on any other event`);
     assert.match(text, /^permissions:\n/m, file);
     assert.doesNotMatch(text, /pull_request_target/, file);
-    if (file !== 'verify.yml') assert.doesNotMatch(text, /secrets\./, `${file} must run with GITHUB_TOKEN only`);
+    assert.doesNotMatch(text, /secrets\./, `${file} must run with GITHUB_TOKEN only`);
     for (const [, ref] of text.matchAll(/uses:\s*\S+@(\S+)/g)) assert.match(ref, /^[0-9a-f]{40}$/, file);
   }
 });
-test('verify.yml deploys only the default branch, only after verification, and only a push or an explicit manual choice', async () => {
+test('verify.yml never deploys and holds no credential: it verifies, waits for the Cloudflare deployment of the same commit, then checks production', async () => {
   const { readFile } = await import('node:fs/promises');
   const text = await readFile('.github/workflows/verify.yml', 'utf8');
   assert.match(text, /^ {2}push:\n {4}branches: \[codex\/initial-implementation\]\n/m, 'a push to any other branch must not start the workflow');
   assert.match(text, /^permissions:\n {2}contents: read\n/m);
-  const [verify, deploy] = text.split(/^ {2}deploy:\n/m);
-  assert.ok(deploy, 'verify.yml must keep the deploy job');
-  assert.match(deploy, /^ {4}if: github\.ref == 'refs\/heads\/codex\/initial-implementation' && \(github\.event_name == 'push' \|\| inputs\.deploy\)$/m);
-  assert.match(deploy, /^ {4}needs: verify$/m);
-  assert.match(deploy, /^ {4}environment: production$/m);
-  assert.doesNotMatch(verify, /secrets\./, 'the verify job must not see the Cloudflare credential');
-  const order = ['npm run release:ready', 'wrangler.mjs deploy ', 'instead of 401'].map(part => deploy.indexOf(part));
-  assert.ok(order.every((at, i) => at > (order[i - 1] ?? -1)), 'release check, deploy and the production check must stay in this order');
+  // Workers Builds deploys the default branch. A second deployment from here would race with it and need a Cloudflare credential.
+  assert.doesNotMatch(text, /secrets\./, 'verify.yml must not read a stored secret');
+  assert.doesNotMatch(text, /wrangler(?:\.mjs)? (?:deploy|versions)|CLOUDFLARE_/, 'verify.yml must not deploy');
+  const [verify, production] = text.split(/^ {2}production:\n/m);
+  assert.ok(production, 'verify.yml must keep the production job');
+  assert.match(verify, /^ {6}- run: npm run check$/m);
+  assert.match(production, /^ {4}if: github\.ref == 'refs\/heads\/codex\/initial-implementation'$/m);
+  assert.match(production, /^ {4}needs: verify$/m);
+  assert.match(production, /^ {4}permissions:\n {6}contents: read\n {6}checks: read\n {4}steps:$/m, 'the job needs read access only');
+  const order = ['commits/$GITHUB_SHA/check-runs', '.app.slug == "cloudflare-workers-and-pages" and .name == "Workers Builds: course-library"', 'instead of 401'].map(part => production.indexOf(part));
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? -1)), 'the deployment of this commit must be awaited before production is checked');
 });
 test('every workflow that runs npm run check installs poppler first, because the candidate tests need pdfinfo and pdftotext', async () => {
   const { readdir, readFile } = await import('node:fs/promises');

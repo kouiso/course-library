@@ -3,7 +3,7 @@ name: Promote product release to catalogue
 # 商品リポジトリ（task-app / redmine-clone）の deploy-r2.yml が R2 への配置を
 # 終えたあとに呼ばれ、購入者に見せる版を manifest.ts で指し替える PR を開く。
 # ZIP の配置と「見せる版の選択」は別の関門: このワークフローは PR を作るまでで、
-# 公開は PR のレビューとマージで決まる（マージすると verify.yml が検査して本番へ出す）。
+# 公開は PR のレビューとマージで決まる（マージすると Cloudflare Workers Builds が検査して本番へ出す）。
 #
 # 起き方は2つ:
 # - repository_dispatch（type: product-release）: 商品リポジトリからの自動通知。
