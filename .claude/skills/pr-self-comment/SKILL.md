@@ -35,4 +35,4 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews' -X POST --input body.json
 - `line` は差分に載っている行だけにする。差分の外が1件でもあると、全体が 422 で失敗する。
 - 消した行に付ける時は、`side` を `LEFT` にし、`line` に変更前の行番号を書く。
 - `body.json` は作業ツリーの外に置く。
-- 投稿した後に `gh api --paginate 'repos/{owner}/{repo}/pulls/<番号>/comments'` で読み、件数と中身を確かめる。
+- 投稿した後に `gh api --paginate 'repos/{owner}/{repo}/pulls/<番号>/comments' --jq '.[] | select(.pull_request_review_id == <投稿の応答の id>)'` で読み戻し、件数と中身を確かめる。

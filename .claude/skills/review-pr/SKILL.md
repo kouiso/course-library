@@ -13,8 +13,8 @@ argument-hint: "<PR番号またはURL>"
 - レビューの手順: このファイル
 - 手元の検査: `npm run check`
 - PR の base: `codex/initial-implementation`
-- `self-review` と `pr-self-comment` は、社内の共通の手順の写し。ここでは直さない
-- `self-review` の投稿: 見る人に `.claude/agents/reviewer.md` を使う時は、呼んだ側が報告と判定を投稿し、返り値の `user.login` を PR 本文に書く
+- `self-review` と `pr-self-comment` は、社内の共通の手順の写し。直す時は、写し元も同じ内容に直す
+- `self-review` の投稿と resolve: 見る人に `.claude/agents/reviewer.md` を使う時は、呼んだ側が報告と判定を投稿し、返り値の `user.login` を PR 本文に書く。見る人が認めたスレッドの resolve も、呼んだ側がする
 
 ## 投稿
 
