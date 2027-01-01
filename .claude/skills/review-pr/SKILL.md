@@ -27,12 +27,7 @@ argument-hint: "<PR番号またはURL>"
 - Codex へ渡す時は、「## 投稿」の節を prompt に**そのまま貼る**（レビューは Devin へ渡さん、kouiso 2026-11-10）。
   Codex は `.claude/skills/` を自動で読まんので、貼らんと投稿の決まりが効かん。
   貼る範囲は「## 投稿」から「### 配布」の直前まで。
-- **公開リポジトリの Devin Review**:
-  - 対象: 公開かどうかは `gh repo view <owner/repo> --json visibility --jq .visibility` が `PUBLIC` かで決める。公開なら全 PR で Devin Review（devin-ai-integration の bot）を使う。
-  - 起動: Devin Review は PR 作成時に自動で走るとは限らない。今の head（`headRefOid`）にレビューが無ければ、PR の作成者か投稿できるレビュー担当が、この skill の外で別の操作として `/devin review` とコメントして起動する。コメントが使えない時は Devin API の pr-reviews へ PR の URL を POST する。この skill を実行している間は、起動のコメントも API の呼び出しもしない。
-  - 書く1行: 今の head で Devin Review が未実施か実行中なら「Devin Review: 今の head <sha> では未実施（または実行中）」と書いて続ける。レビュー本文の `投稿者:` の行の次に書く（Approve の時の文と位置は Phase 4b の手順2に従う）。完了済みなら書かない。
-  - マージの条件: 公開リポジトリの PR は、今の head（`headRefOid`）で Devin Review が完了していて、その指摘が全部直っているか返信して resolve されていることを、マージの条件にする。Devin Review が今の head で未実施・実行中の時はマージしない。CodeRabbit が出ている PR は、その指摘も同じく解決する。
-  - 位置づけ: レビュー担当は2つの bot の指摘を入力として読み、判断は自分で書く。2つの bot のレビューだけでは、担当のレビューの代わりにならない。ただし、今の head で Devin Review が完了し、指摘が全部解決していることは、上のとおりマージの必須条件になる（kouiso 2026-11-30「公開リポジトリはDevinReviewをガンガン使ってください」「PublicPRはDevinレビューに全て合格するのを必須要件とします。（無料なので）Coderabbitが出ている場合はcoderabbitの指摘も解決が必要です」）。
+- **bot のレビューの扱い**: Devin Review は起こさず、待たず、マージの条件にしない。マージの前に、今の head への「判定: must 0件」が要る。検査など、ほかの条件は変えない。判定は、作った AI とは別のレビュー役が出し、もう1人の反証役が崩しにかかった後の物だけを数える。すでに付いている Devin Review と CodeRabbit の指摘は、重さを問わず全部に、直した commit か直さない理由を返信し、解決してからマージする。
 
 ## 文句が出たら、その場でこのファイルを直す（/bad を待たへん）
 
@@ -940,7 +935,7 @@ Gate requirements:
 
 #### 2d — Codex adversarial cross-review (Claude subagent fallback) (mandatory — ALL scales, including Trivial)
 
-公開リポジトリでも、この 2d は省略しない。公開リポジトリでは、Devin Review と CodeRabbit の指摘は、Phase 2 の候補と同じ扱いで読み、この 2d の相互確認にかける。Devin Review は入力であって、2d を走らせる engine でも、2d の代わりでもない。公開リポジトリでは、人間・bot を問わず全レビュースレッドを、Phase 1 の取得結果を使い回さず、2d の手順 3 の前に `gh api graphql` の query（mutation は使わない）で `reviewThreads` を取り直して読む。REST の review-comments には `isResolved` が無いので、人間のスレッドが resolved かは必ずこの GraphQL の結果で決める。数える対象は、head を問わず isResolved=false の全スレッドで、isOutdated のものは別に数を書く。公開リポジトリで Devin Review が実行中か未実施なら、手元にある分で 2d を回し、レビュー本文に「未完了」と書く。2d で取り直したスレッドは、3b.5 の照合の対象に入れる。Phase 3 に入った後に届いた指摘は、3a からトリアージし直す。Devin Review と CodeRabbit の指摘は Phase 3e の W に数えない（W は 2d の異議だけ）。2d の出力行は `Cross-review @<sha>` か `Cross-review unavailable:` のままで、`Cross-review skipped` の行は作らない。
+公開リポジトリでも、この 2d は省略しない。公開リポジトリでは、Devin Review と CodeRabbit の指摘は、Phase 2 の候補と同じ扱いで読み、この 2d の相互確認にかける。Devin Review は入力であって、2d を走らせる engine でも、2d の代わりでもない。公開リポジトリでは、人間・bot を問わず全レビュースレッドを、Phase 1 の取得結果を使い回さず、2d の手順 3 の前に `gh api graphql` の query（mutation は使わない）で `reviewThreads` を取り直して読む。REST の review-comments には `isResolved` が無いので、人間のスレッドが resolved かは必ずこの GraphQL の結果で決める。数える対象は、head を問わず isResolved=false の全スレッドで、isOutdated のものは別に数を書く。2d で取り直したスレッドは、3b.5 の照合の対象に入れる。Phase 3 に入った後に届いた指摘は、3a からトリアージし直す。Devin Review と CodeRabbit の指摘は Phase 3e の W に数えない（W は 2d の異議だけ）。2d の出力行は `Cross-review @<sha>` か `Cross-review unavailable:` のままで、`Cross-review skipped` の行は作らない。
 
 After the unified Coverage Matrix exists (2c for Small/Medium/Large; the parent's directly-produced matrix for Trivial), cross-examine the candidate findings with Codex (a second, independent engine) BEFORE Phase 3 triage; if Codex is unavailable, a fresh read-only Claude subagent that has not seen this review runs the same rounds. Purpose: (1) refute Claude-side false positives, (2) surface misses that Claude's systematic blind spots hide. Never Devin or Grok as the cross-review engine (reading Devin Review findings as input, described in the paragraph above, is a separate matter) (kouiso 2026-11-10: 「devinは点検であんまりやくにたたないから君たちのチームで動いたほうがいいよ」「1でありつつclaudeかcodex」).
 
@@ -1201,7 +1196,7 @@ Mechanical branch on counts (no AI judgment):
 | `[MUST] = 0` AND `[SHOULD] = 0` AND cross-review unresolved W = 0 | Phase 4b (Approve). SUGGEST 以下が残っていれば、同じ review の `comments[]` に載せる。UI が未確認なら下の規則で Approve しない |
 | `[MUST] = 0` AND `[SHOULD] = 0` AND cross-review unresolved W ≥ 1 | Approve しない。残った指摘は Phase 4a（`event: COMMENT`）で投稿し、未解決の異議はレビュー本文に書く（2d step 9） |
 
-公開リポジトリでは、Approve の review 本文に（書き方は Phase 4b の手順2）、head を問わない Devin Review と CodeRabbit の未解決スレッドが残る時は、その数を書く。W = 0 は「2d の異議が無い」という意味だけで、「bot の指摘が解決済み」という意味ではない。件数は書く直前に、2d と同じ `reviewThreads` の query で取り直す。新しいスレッドがあれば 3a からトリアージし直す。未解決が1件以上なら「未解決 N 件。解決するまでマージしない」と添える。今の head で Devin Review が未実施か実行中なら「Devin Review: 今の head <sha> では未実施。完了して指摘が解決するまでマージしない」と添える。
+公開リポジトリでは、Approve の review 本文に（書き方は Phase 4b の手順2）、head を問わない Devin Review と CodeRabbit の未解決スレッドが残る時は、その数を書く。W = 0 は「2d の異議が無い」という意味だけで、「bot の指摘が解決済み」という意味ではない。件数は書く直前に、2d と同じ `reviewThreads` の query で取り直す。新しいスレッドがあれば 3a からトリアージし直す。未解決が1件以上なら「未解決 N 件。解決するまでマージしない」と添える。
 
 **UI unseen = Approve しない。** WHEN the diff touches anything rendered (component, style,
 copy, layout) AND the changed screen has not been looked at on a device / dev env at this head
@@ -1471,7 +1466,7 @@ Detection: a report/summary mentions a PR by number without its title on first m
 返すのはコードブロック1つのレビュー本文と、その外の「投稿しなかった指摘」だけ。ファイルや別ページは作らん。1つのレビューを複数の返事に割らん。
 このコードブロックは返事用。Step 2 で投稿する `body` は、1 と 3（推奨するマージ順と「<PR>のマージが先」は除く。返事にだけ書く。「何が残るか」は件数だけ書く）、件数（インライン N件・本文 N件）、付ける行が無い指摘（Step build-h）と、ほかの節や決まり（Devin の PR の `@devin` など）で本文に書くと決めた行だけ。インラインにした指摘は、題も `body` に写さない。Approve の時の `body` は Phase 4b の手順2に従う。
 
-1. 結論1行（Approve するか、コメントを投稿するか。投稿者と PR 作者が同じ時は、判定も同じ行に書く: `コメントを投稿する。must N 件・should N 件。マージ可否: いいえ（残り N 件）`）。次の行に `投稿者: <login> / PR 作者: <login>`。続けて `owner/repo#N` + PR タイトル + 照合した head SHA。複数 PR の時は PBI ごとに並べ、推奨するマージ順を1行で書く。本文の先頭の並びは、`@devin`（Devin の PR だけ）→ 結論の行 → `投稿者:` → `Devin Review:`（未完了の時だけ）→ `レビュアー異議あり:`（1件1行。ある時だけ）→ `owner/repo#N` の行。Phase 3e で Approve の枝に入った時は、Phase 4b の手順2と手順3の並びに従う。
+1. 結論1行（Approve するか、コメントを投稿するか。投稿者と PR 作者が同じ時は、判定も同じ行に書く: `コメントを投稿する。must N 件・should N 件。マージ可否: いいえ（残り N 件）`）。次の行に `投稿者: <login> / PR 作者: <login>`。続けて `owner/repo#N` + PR タイトル + 照合した head SHA。複数 PR の時は PBI ごとに並べ、推奨するマージ順を1行で書く。本文の先頭の並びは、`@devin`（Devin の PR だけ）→ 結論の行 → `投稿者:` → `レビュアー異議あり:`（1件1行。ある時だけ）→ `owner/repo#N` の行。Phase 3e で Approve の枝に入った時は、Phase 4b の手順2と手順3の並びに従う。
 2. 指摘ごとに、丸番号 + 題、`どうなる`、`どうする`、確信度（コードを読んで言える NN% / 実機込み NN%）、`投稿する文面`。専門語は初めて出た所に括弧で訳す。丸番号は改版でも詰め直さない。
 3. PR ごとのマージ可否: `はい` / `いいえ`（何が残るか）/ `はい（ただし<PR>のマージが先）`。赤い `reviewDecision`・失敗チェック・古い Approve だけを理由に `いいえ` と書かない（Phase 4c の3手で確かめる）。
 
@@ -1523,13 +1518,11 @@ head が動いてやり直す時は、取り直した新しい `headRefOid` を�
 2. **Approve body construction — 根拠を残す**:
    ```markdown
    投稿者: <login> / PR 作者: <login>
-   Devin Review: 今の head <sha> では未実施。完了して指摘が解決するまでマージしない。
    AI の判定。人の承認ではない。
    head <sha 8桁> で <読んだ範囲> を読み、<確かめた事> を確かめた。must・should は 0 件。今回の指摘はインライン N件・本文 N件。
 
    ![LGTM](<image-url>)
    ```
-   `Devin Review:` の行は、公開リポジトリで今の head の Devin Review が未完了の時だけ書く。完了済みなら書かない。
    公開リポジトリで Devin Review か CodeRabbit の未解決スレッドが残る時は、「未解決 N 件。解決するまでマージしない。」の1行も足す（件数は投稿の直前に取り直す）。
    根拠の2行を省いた、画像だけの Approve は出さない。直してほしい事は inline comment か
    別の issue に書き、Approve の本文には書かない。
